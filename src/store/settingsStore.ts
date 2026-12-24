@@ -1,17 +1,34 @@
 import { create } from 'zustand';
 
 export type MascotMode = 'normal' | 'less' | 'calm';
+export type ThemeId = 'pink' | 'sky' | 'mint' | 'lavender' | 'peach' | 'butter' | 'dark';
+
+export const THEME_OPTIONS: Array<{ id: ThemeId; swatch: string; metaColor: string }> = [
+  { id: 'pink', swatch: '#ff7aa8', metaColor: '#ffffff' },
+  { id: 'sky', swatch: '#56b4f5', metaColor: '#ffffff' },
+  { id: 'mint', swatch: '#3bc4a2', metaColor: '#ffffff' },
+  { id: 'lavender', swatch: '#a78bfa', metaColor: '#ffffff' },
+  { id: 'peach', swatch: '#fb923c', metaColor: '#ffffff' },
+  { id: 'butter', swatch: '#eab308', metaColor: '#ffffff' },
+  { id: 'dark', swatch: '#151c32', metaColor: '#0b1020' },
+];
 
 const KEY = 'chekiscan-settings-v1';
 
 interface PersistedSettings {
   autoCapture: boolean;
   mascotMode: MascotMode;
+  theme: ThemeId;
   onboarded: boolean;
 }
 
 function load(): PersistedSettings {
-  const defaults: PersistedSettings = { autoCapture: true, mascotMode: 'normal', onboarded: false };
+  const defaults: PersistedSettings = {
+    autoCapture: true,
+    mascotMode: 'normal',
+    theme: 'pink',
+    onboarded: false,
+  };
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return defaults;
@@ -35,16 +52,30 @@ export function applyMascotModeClass(mode: MascotMode) {
   if (mode === 'calm') document.body.classList.add('mascot-calm');
 }
 
+export function applyThemeAttr(theme: ThemeId) {
+  if (theme === 'pink') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', theme);
+  }
+  const opt = THEME_OPTIONS.find((t) => t.id === theme);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && opt) {
+    meta.setAttribute('content', opt.metaColor);
+  }
+}
+
 interface SettingsState extends PersistedSettings {
   setAutoCapture: (v: boolean) => void;
   setMascotMode: (m: MascotMode) => void;
+  setTheme: (t: ThemeId) => void;
   setOnboarded: (v: boolean) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const persist = () => {
-    const { autoCapture, mascotMode, onboarded } = get();
-    save({ autoCapture, mascotMode, onboarded });
+    const { autoCapture, mascotMode, theme, onboarded } = get();
+    save({ autoCapture, mascotMode, theme, onboarded });
   };
   return {
     ...load(),
@@ -55,6 +86,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     setMascotMode: (mascotMode) => {
       set({ mascotMode });
       applyMascotModeClass(mascotMode);
+      persist();
+    },
+    setTheme: (theme) => {
+      set({ theme });
+      applyThemeAttr(theme);
       persist();
     },
     setOnboarded: (onboarded) => {

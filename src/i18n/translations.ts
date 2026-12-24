@@ -248,6 +248,8 @@ export interface TranslationDict {
   backupImported: (n: number) => string;
   settingsSection: string;
   settingLanguage: string;
+  settingTheme: string;
+  themeNames: Record<'pink' | 'sky' | 'mint' | 'lavender' | 'peach' | 'butter' | 'dark', string>;
   settingMascot: string;
   mascotNormal: string;
   mascotLess: string;
@@ -486,6 +488,16 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     backupImported: (n) => `成功還原 ${n} 張拍立得 ♡`,
     settingsSection: '偏好設定',
     settingLanguage: '語言',
+    settingTheme: '應援主題色',
+    themeNames: {
+      pink: '櫻花粉',
+      sky: '天空藍',
+      mint: '薄荷綠',
+      lavender: '薰衣草',
+      peach: '蜜桃橙',
+      butter: '檸檬黃',
+      dark: '場館夜色',
+    },
     settingMascot: '藏藏出現程度',
     mascotNormal: '經常出現',
     mascotLess: '少啲出現（收起對話泡）',
@@ -723,6 +735,16 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     backupImported: (n) => `${n} 枚のチェキを復元しました ♡`,
     settingsSection: '設定',
     settingLanguage: '言語',
+    settingTheme: '推しカラー（テーマ）',
+    themeNames: {
+      pink: 'さくらピンク',
+      sky: 'スカイブルー',
+      mint: 'ミント',
+      lavender: 'ラベンダー',
+      peach: 'ピーチ',
+      butter: 'レモン',
+      dark: 'ライブ夜モード',
+    },
     settingMascot: 'マスコット表示',
     mascotNormal: 'いつも一緒',
     mascotLess: '控えめ（吹き出しOFF）',
@@ -960,6 +982,16 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     backupImported: (n) => `Restored ${n} Chekis ♡`,
     settingsSection: 'Preferences',
     settingLanguage: 'Language',
+    settingTheme: 'Oshi Theme Color',
+    themeNames: {
+      pink: 'Sakura Pink',
+      sky: 'Sky Blue',
+      mint: 'Mint',
+      lavender: 'Lavender',
+      peach: 'Peach',
+      butter: 'Lemon',
+      dark: 'Venue Dark',
+    },
     settingMascot: 'Mascot Visibility',
     mascotNormal: 'Always with you',
     mascotLess: 'Subtle (no bubbles)',

@@ -7,6 +7,7 @@ import {
   Globe,
   HardDrive,
   Loader2,
+  Palette,
   ShieldCheck,
   Smile,
   Upload,
@@ -16,7 +17,7 @@ import { TabBar } from '../../components/TabBar';
 import { StorageInfo, chekiRepository } from '../../db/chekiRepository';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
-import { MascotMode, useSettingsStore } from '../../store/settingsStore';
+import { MascotMode, THEME_OPTIONS, useSettingsStore } from '../../store/settingsStore';
 import { triggerDownload } from '../export/exportImage';
 
 export const MeView: React.FC = () => {
@@ -25,6 +26,8 @@ export const MeView: React.FC = () => {
 
   const mascotMode = useSettingsStore((s) => s.mascotMode);
   const setMascotMode = useSettingsStore((s) => s.setMascotMode);
+  const theme = useSettingsStore((s) => s.theme);
+  const setTheme = useSettingsStore((s) => s.setTheme);
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
 
@@ -178,6 +181,39 @@ export const MeView: React.FC = () => {
           {/* Preferences Menu */}
           <section className="card-white">
             <p className="field-label mt-0">{t.settingsSection}</p>
+
+            {/* Oshi Theme Color Picker */}
+            <div className="border-b-2 border-dotted border-[var(--line)] py-3.5">
+              <div className="mb-2.5 flex items-center gap-2.5 text-[15px] font-extrabold text-[var(--ink)]">
+                <Palette className="h-5 w-5 text-[var(--pink-deep)]" />
+                <span>{t.settingTheme}</span>
+                <span className="ml-auto text-xs font-bold text-[var(--muted)]">
+                  {t.themeNames[theme]}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {THEME_OPTIONS.map((opt) => {
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTheme(opt.id)}
+                      aria-label={t.themeNames[opt.id]}
+                      title={t.themeNames[opt.id]}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full border-[3px] transition active:scale-90 ${
+                        active
+                          ? 'scale-110 border-[var(--ink)] shadow-md'
+                          : 'border-white shadow'
+                      }`}
+                      style={{ background: opt.swatch }}
+                    >
+                      {active && <Check className="h-4 w-4 text-white drop-shadow" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Real Selectable Language Menu (no blind cycling) */}
             <div>

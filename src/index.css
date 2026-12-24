@@ -15,6 +15,8 @@
   --pink: #ff7aa8;
   --pink-deep: #df4378;
   --pink-soft: #ffe7ef;
+  --btn-top: #ff9ec0;
+  --btn-shadow: #c93a6e;
   --peach: #c65a38;
   --peach-soft: #fff0e6;
   --mint: #2da98c;
@@ -25,6 +27,100 @@
   --sky-soft: #e8f4fb;
   --round-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Arial Rounded MT Bold",
     "PingFang HK", "PingFang TC", sans-serif;
+}
+
+/* Oshi Color Themes */
+:root[data-theme="sky"] {
+  --panel2: #f4faff;
+  --ink: #27384a;
+  --muted: #657c94;
+  --line: #d4e8f9;
+  --pink: #56b4f5;
+  --pink-deep: #1d7ec9;
+  --pink-soft: #e5f4ff;
+  --btn-top: #82cafb;
+  --btn-shadow: #1767a6;
+}
+:root[data-theme="mint"] {
+  --panel2: #f2fbf7;
+  --ink: #243d36;
+  --muted: #5d8076;
+  --line: #cdece1;
+  --pink: #3bc4a2;
+  --pink-deep: #158f72;
+  --pink-soft: #e2f7f0;
+  --btn-top: #6adbc0;
+  --btn-shadow: #10735b;
+}
+:root[data-theme="lavender"] {
+  --panel2: #f8f5ff;
+  --ink: #362c4d;
+  --muted: #766a91;
+  --line: #e2d8fa;
+  --pink: #a78bfa;
+  --pink-deep: #7c3aed;
+  --pink-soft: #f1ebff;
+  --btn-top: #c4b0ff;
+  --btn-shadow: #6228c9;
+}
+:root[data-theme="peach"] {
+  --panel2: #fff8f2;
+  --ink: #473026;
+  --muted: #8f6e60;
+  --line: #f5dfd0;
+  --pink: #fb923c;
+  --pink-deep: #d95b16;
+  --pink-soft: #fff0e2;
+  --btn-top: #fdb474;
+  --btn-shadow: #b5480e;
+}
+:root[data-theme="butter"] {
+  --panel2: #fffdf2;
+  --ink: #473b1f;
+  --muted: #8a7b52;
+  --line: #f2e6bd;
+  --pink: #eab308;
+  --pink-deep: #b47800;
+  --pink-soft: #fef7d6;
+  --btn-top: #f7cf4d;
+  --btn-shadow: #915f00;
+}
+:root[data-theme="dark"] {
+  --bg: #0b1020;
+  --panel: #151c32;
+  --panel2: #1c2541;
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --line: #2a3656;
+  --pink: #ec4899;
+  --pink-deep: #f472b6;
+  --pink-soft: rgba(236, 72, 153, 0.22);
+  --btn-top: #f472b6;
+  --btn-shadow: #9d174d;
+  --peach-soft: rgba(251, 146, 60, 0.16);
+  --mint-soft: rgba(45, 169, 140, 0.18);
+  --butter-soft: rgba(234, 179, 8, 0.18);
+  --sky-soft: rgba(98, 182, 232, 0.18);
+}
+:root[data-theme="dark"] .card-white,
+:root[data-theme="dark"] .tabbar,
+:root[data-theme="dark"] .sheet,
+:root[data-theme="dark"] .bubble,
+:root[data-theme="dark"] .bubble.tail-left::before {
+  background: var(--panel);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .card-white,
+:root[data-theme="dark"] .stat {
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  border-color: var(--line);
+}
+:root[data-theme="dark"] .pill {
+  background: var(--panel2);
+}
+:root[data-theme="dark"] .app-bg {
+  background: radial-gradient(circle at 15% 10%, rgba(236, 72, 153, 0.14) 0 120px, transparent 121px),
+    var(--bg);
 }
 
 @layer base {
@@ -134,16 +230,16 @@
   min-height: 50px;
   padding: 0 16px;
   border-radius: 999px;
-  background: linear-gradient(145deg, #ff9ec0, var(--pink-deep));
+  background: linear-gradient(145deg, var(--btn-top), var(--pink-deep));
   color: #fff;
   font-weight: 900;
   font-size: 15px;
-  box-shadow: 0 5px 0 #c93a6e;
+  box-shadow: 0 5px 0 var(--btn-shadow);
   transition: transform 0.12s, box-shadow 0.12s, opacity 0.12s;
 }
 .btn:active:not(:disabled) {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #c93a6e;
+  box-shadow: 0 1px 0 var(--btn-shadow);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -558,13 +654,13 @@ body.mascot-calm .bubble {
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #ff9ec0, var(--pink-deep));
+  background: linear-gradient(145deg, var(--btn-top), var(--pink-deep));
   color: #fff;
   display: grid;
   place-items: center;
   margin: -28px auto 0;
-  box-shadow: 0 10px 22px rgba(233, 79, 132, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.08);
-  border: 4px solid #fff;
+  box-shadow: 0 10px 22px rgba(70, 48, 58, 0.28), inset 0 -4px 0 rgba(0, 0, 0, 0.08);
+  border: 4px solid var(--panel);
 }
 
 /* ---------- Camera dark stage ---------- */
@@ -613,9 +709,9 @@ body.mascot-calm .bubble {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #ff9ec0, var(--pink-deep));
+  background: linear-gradient(145deg, var(--btn-top), var(--pink-deep));
   border: 6px solid #fff;
-  box-shadow: 0 10px 24px rgba(233, 79, 132, 0.45);
+  box-shadow: 0 10px 24px rgba(70, 48, 58, 0.3);
   color: #fff;
   font-size: 24px;
   display: grid;

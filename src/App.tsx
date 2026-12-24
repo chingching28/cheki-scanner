@@ -11,7 +11,7 @@ import { MeView } from './features/me/MeView';
 import { OnboardingView } from './features/onboarding/OnboardingView';
 import { StatsView } from './features/stats/StatsView';
 import { useScanStore } from './store/scanQueueStore';
-import { applyMascotModeClass, useSettingsStore } from './store/settingsStore';
+import { applyMascotModeClass, applyThemeAttr, useSettingsStore } from './store/settingsStore';
 import { detectorClient } from './workers/detectorClient';
 
 export const App: React.FC = () => {
@@ -23,10 +23,12 @@ export const App: React.FC = () => {
 
   const onboarded = useSettingsStore((s) => s.onboarded);
   const mascotMode = useSettingsStore((s) => s.mascotMode);
+  const theme = useSettingsStore((s) => s.theme);
 
   useEffect(() => {
-    // Apply persisted mascot visibility mode
+    // Apply persisted mascot visibility mode & Oshi color theme
     applyMascotModeClass(mascotMode);
+    applyThemeAttr(theme);
 
     // Show onboarding once for brand-new users
     if (!onboarded) {
@@ -59,7 +61,7 @@ export const App: React.FC = () => {
     return () => {
       navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange);
     };
-  }, [hydrateQueue, mascotMode, onboarded, setEngineStatus, setOfflineReady, setScreen]);
+  }, [hydrateQueue, mascotMode, onboarded, setEngineStatus, setOfflineReady, setScreen, theme]);
 
   return (
     <main className="app-bg h-full w-full overflow-hidden text-[var(--ink)]">
