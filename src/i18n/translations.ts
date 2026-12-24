@@ -198,6 +198,12 @@ export interface TranslationDict {
   eventsPast: string;
   eventsEmptyTitle: string;
   eventsEmptyDesc: string;
+  eventsToday: string;
+  eventsNoEventsOnDate: string;
+  eventsAddOnDate: (date: string) => string;
+  eventsLegendEvent: string;
+  eventsLegendCheki: string;
+  eventsChekiCountOnDate: (n: number) => string;
   walletBubble: string;
   walletAddBtn: string;
   walletEmptyTitle: string;
@@ -432,14 +438,20 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     confirmDelete: '確定要由本地收藏刪除呢張拍立得？',
 
     eventsTitle: '活動',
-    eventsSub: '即將活動同特典券錢包',
-    eventsTabList: '活動清單',
+    eventsSub: '推活月曆同特典券錢包',
+    eventsTabList: '活動月曆',
     eventsTabWallet: '券錢包',
     eventsAddBtn: '新增活動',
     eventsUpcoming: '即將活動 ✦',
     eventsPast: '最近記錄 ♡',
     eventsEmptyTitle: '仲未有活動記錄',
-    eventsEmptyDesc: '記低嚟緊要去嘅 Live 或特典會，唔會漏睇日期同場地 ♡',
+    eventsEmptyDesc: '撳上面月曆任何一日，或者右上角 + 記低嚟緊嘅 Live 同特典會 ♡',
+    eventsToday: '今日',
+    eventsNoEventsOnDate: '呢日未有活動安排',
+    eventsAddOnDate: (date) => `喺 ${date} 新增活動`,
+    eventsLegendEvent: '活動',
+    eventsLegendCheki: '拍立得',
+    eventsChekiCountOnDate: (n) => `呢日已收藏 ${n} 張拍立得 ♡`,
     walletBubble: '特典券同點數我幫你數住，現場單手一撳就加減 ♡',
     walletAddBtn: '新增特典券',
     walletEmptyTitle: '券錢包仲係空嘅',
@@ -679,14 +691,20 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     confirmDelete: 'このチェキをローカルコレクションから削除しますか？',
 
     eventsTitle: 'イベント',
-    eventsSub: '予定・記録と特典券ウォレット',
-    eventsTabList: 'イベント',
+    eventsSub: '推し活カレンダーと特典券ウォレット',
+    eventsTabList: 'イベント暦',
     eventsTabWallet: '券ウォレット',
     eventsAddBtn: 'イベント追加',
     eventsUpcoming: 'これからの予定 ✦',
     eventsPast: '過去の記録 ♡',
     eventsEmptyTitle: 'イベントはまだありません',
-    eventsEmptyDesc: '次のライブや特典会を登録して、日程と会場を忘れず管理 ♡',
+    eventsEmptyDesc: 'カレンダーの日付または右上の + からライブや特典会を登録できます ♡',
+    eventsToday: '今日',
+    eventsNoEventsOnDate: 'この日の予定はまだありません',
+    eventsAddOnDate: (date) => `${date} にイベントを追加`,
+    eventsLegendEvent: 'イベント',
+    eventsLegendCheki: 'チェキ',
+    eventsChekiCountOnDate: (n) => `この日は ${n} 枚のチェキを保存済み ♡`,
     walletBubble: '特典券やポイントはここで管理！現場で片手で増減できるよ ♡',
     walletAddBtn: '特典券を追加',
     walletEmptyTitle: '券ウォレットは空です',
@@ -926,14 +944,20 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     confirmDelete: 'Delete this Cheki from your local vault?',
 
     eventsTitle: 'Events',
-    eventsSub: 'Upcoming shows & Ticket Wallet',
-    eventsTabList: 'Events',
+    eventsSub: 'Oshikatsu calendar & Ticket Wallet',
+    eventsTabList: 'Calendar',
     eventsTabWallet: 'Tickets',
     eventsAddBtn: 'Add Event',
     eventsUpcoming: 'Upcoming ✦',
     eventsPast: 'Past Records ♡',
     eventsEmptyTitle: 'No events yet',
-    eventsEmptyDesc: 'Track upcoming lives and cheki events so you never miss a date ♡',
+    eventsEmptyDesc: 'Tap any date on the calendar or + above to add a live or cheki event ♡',
+    eventsToday: 'Today',
+    eventsNoEventsOnDate: 'No events on this day',
+    eventsAddOnDate: (date) => `Add event on ${date}`,
+    eventsLegendEvent: 'Event',
+    eventsLegendCheki: 'Cheki',
+    eventsChekiCountOnDate: (n) => `${n} Chekis saved on this day ♡`,
     walletBubble: 'Track cheki tickets & points — tap + / − one-handed at the venue ♡',
     walletAddBtn: 'Add Ticket',
     walletEmptyTitle: 'Ticket wallet is empty',

@@ -1,20 +1,46 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, Minus, Plus, Ticket, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Plus,
+  Ticket,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
 import { EventRecord, TicketRecord, chekiDb } from '../../db/chekiDb';
 import { useT } from '../../i18n/useI18n';
+
+function toLocalDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export const EventsWalletView: React.FC = () => {
   const { t } = useT();
   const [subTab, setSubTab] = useState<'events' | 'wallet'>('events');
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [chekiCountByDate, setChekiCountByDate] = useState<Map<string, number>>(
+    () => new Map(),
+  );
+
+  const todayStr = useMemo(() => toLocalDateStr(new Date()), []);
+  const [calMonth, setCalMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [evTitle, setEvTitle] = useState('');
   const [evGroup, setEvGroup] = useState('');
-  const [evDate, setEvDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [evDate, setEvDate] = useState(todayStr);
   const [evVenue, setEvVenue] = useState('');
   const [evNote, setEvNote] = useState('');
 
@@ -26,22 +52,77 @@ export const EventsWalletView: React.FC = () => {
   const [tkExpires, setTkExpires] = useState('');
 
   const refresh = useCallback(async () => {
-    const [evs, tks] = await Promise.all([
+    const [evs, tks, chekis] = await Promise.all([
       chekiDb.events.orderBy('date').reverse().toArray(),
       chekiDb.tickets.orderBy('createdAt').reverse().toArray(),
+      chekiDb.chekis.toArray(),
     ]);
     setEvents(evs);
     setTickets(tks);
+
+    const map = new Map<string, number>();
+    for (const c of chekis) {
+      const key = c.eventDate || toLocalDateStr(new Date(c.createdAt));
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    setChekiCountByDate(map);
   }, []);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, EventRecord[]>();
+    for (const ev of events) {
+      const arr = map.get(ev.date) ?? [];
+      arr.push(ev);
+      map.set(ev.date, arr);
+    }
+    return map;
+  }, [events]);
+
+  const calendarCells = useMemo(() => {
+    const { year, month } = calMonth;
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ day: number | null; dateStr: string | null }> = [];
+    for (let i = 0; i < firstDay; i++) cells.push({ day: null, dateStr: null });
+    const mm = String(month + 1).padStart(2, '0');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dd = String(d).padStart(2, '0');
+      cells.push({ day: d, dateStr: `${year}-${mm}-${dd}` });
+    }
+    return cells;
+  }, [calMonth]);
+
+  const isCurrentMonth = useMemo(() => {
+    const now = new Date();
+    return calMonth.year === now.getFullYear() && calMonth.month === now.getMonth();
+  }, [calMonth]);
+
+  const shiftMonth = (delta: number) => {
+    setCalMonth((prev) => {
+      const d = new Date(prev.year, prev.month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
+    setSelectedDate(null);
+  };
+
+  const jumpToToday = () => {
+    const now = new Date();
+    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+    setSelectedDate(todayStr);
+  };
+
+  const openAddEventForDate = (date?: string) => {
+    setEvDate(date ?? selectedDate ?? todayStr);
+    setShowAddEvent(true);
+  };
+
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evTitle.trim()) return;
-    const today = new Date().toISOString().slice(0, 10);
     await chekiDb.events.put({
       id: `ev_${Date.now()}`,
       createdAt: Date.now(),
@@ -50,13 +131,19 @@ export const EventsWalletView: React.FC = () => {
       date: evDate,
       venue: evVenue.trim(),
       note: evNote.trim(),
-      status: evDate >= today ? 'upcoming' : 'done',
+      status: evDate >= todayStr ? 'upcoming' : 'done',
     });
     setEvTitle('');
     setEvGroup('');
     setEvVenue('');
     setEvNote('');
     setShowAddEvent(false);
+    // Focus the month & day of the newly added event
+    const parts = evDate.split('-').map(Number);
+    if (parts.length === 3 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+      setCalMonth({ year: parts[0], month: parts[1] - 1 });
+      setSelectedDate(evDate);
+    }
     await refresh();
   };
 
@@ -102,9 +189,10 @@ export const EventsWalletView: React.FC = () => {
     await refresh();
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
   const upcomingEvents = events.filter((e) => e.date >= todayStr);
   const pastEvents = events.filter((e) => e.date < todayStr);
+  const selectedDayEvents = selectedDate ? (eventsByDate.get(selectedDate) ?? []) : [];
+  const selectedDayChekis = selectedDate ? (chekiCountByDate.get(selectedDate) ?? 0) : 0;
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -119,7 +207,7 @@ export const EventsWalletView: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                subTab === 'events' ? setShowAddEvent(true) : setShowAddTicket(true)
+                subTab === 'events' ? openAddEventForDate() : setShowAddTicket(true)
               }
               aria-label={subTab === 'events' ? t.eventsAddBtn : t.walletAddBtn}
               className="iconbtn"
@@ -128,7 +216,7 @@ export const EventsWalletView: React.FC = () => {
             </button>
           </div>
 
-          {/* Sub-tabs: Events vs Ticket Wallet */}
+          {/* Sub-tabs: Calendar vs Ticket Wallet */}
           <div className="seg">
             <button
               type="button"
@@ -151,30 +239,151 @@ export const EventsWalletView: React.FC = () => {
           </div>
 
           {subTab === 'events' ? (
-            events.length === 0 ? (
-              <div className="card flex flex-col items-center border-dashed py-8 text-center">
-                <Mascot pose="guide" size={88} />
-                <b className="mt-2 text-[15px] font-black text-[var(--ink)]">
-                  {t.eventsEmptyTitle}
-                </b>
-                <p className="mt-1 max-w-xs text-xs font-semibold text-[var(--muted)]">
-                  {t.eventsEmptyDesc}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowAddEvent(true)}
-                  className="btn sm mt-4 max-w-[200px]"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>{t.eventsAddBtn}</span>
-                </button>
+            <div className="space-y-3.5">
+              {/* Monthly Calendar Card (always visible directly) */}
+              <div className="card-white space-y-2.5 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    className="iconbtn"
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <span className="round text-[16px] font-black text-[var(--ink)]">
+                      {calMonth.year} / {String(calMonth.month + 1).padStart(2, '0')}
+                    </span>
+                    {!isCurrentMonth && (
+                      <button
+                        type="button"
+                        onClick={jumpToToday}
+                        className="pill pink cursor-pointer border-0"
+                      >
+                        {t.eventsToday}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    className="iconbtn"
+                    aria-label="Next month"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </div>
+
+                {/* Weekday Headers + Day Cells */}
+                <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-black text-[var(--muted)]">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
+                    </div>
+                  ))}
+                  {calendarCells.map((cell, idx) => {
+                    if (!cell.day || !cell.dateStr) {
+                      return <div key={idx} className="h-11" />;
+                    }
+                    const dayEvs = eventsByDate.get(cell.dateStr) ?? [];
+                    const dayChekis = chekiCountByDate.get(cell.dateStr) ?? 0;
+                    const isSelected = selectedDate === cell.dateStr;
+                    const isToday = cell.dateStr === todayStr;
+
+                    return (
+                      <button
+                        key={cell.dateStr}
+                        type="button"
+                        onClick={() =>
+                          setSelectedDate((prev) =>
+                            prev === cell.dateStr ? null : cell.dateStr,
+                          )
+                        }
+                        className={`relative flex h-11 flex-col items-center justify-center rounded-2xl border-2 transition ${
+                          isSelected
+                            ? 'border-[var(--pink-deep)] bg-[var(--pink)] text-white shadow-[0_2px_0_var(--pink-deep)]'
+                            : dayEvs.length > 0
+                              ? 'border-[var(--pink)] bg-[var(--pink-soft)] text-[var(--pink-deep)]'
+                              : isToday
+                                ? 'border-[var(--pink-deep)] bg-[var(--panel2)] text-[var(--ink)]'
+                                : 'border-transparent bg-[var(--panel2)] text-[var(--ink)] hover:border-[var(--line)]'
+                        }`}
+                      >
+                        <span className="text-xs font-black leading-none">{cell.day}</span>
+                        {(dayEvs.length > 0 || dayChekis > 0) && (
+                          <span className="mt-1 flex items-center gap-0.5">
+                            {dayEvs.length > 0 && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isSelected ? 'bg-white' : 'bg-[var(--pink-deep)]'
+                                }`}
+                              />
+                            )}
+                            {dayChekis > 0 && (
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isSelected ? 'bg-white/75' : 'bg-[var(--sky-deep)]'
+                                }`}
+                              />
+                            )}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tiny Legend */}
+                <div className="flex items-center justify-end gap-3 pt-0.5 text-[10.5px] font-bold text-[var(--muted)]">
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[var(--pink-deep)]" />
+                    {t.eventsLegendEvent}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[var(--sky-deep)]" />
+                    {t.eventsLegendCheki}
+                  </span>
+                </div>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {upcomingEvents.length > 0 && (
-                  <div className="space-y-2.5">
-                    <p className="field-label m-0">{t.eventsUpcoming}</p>
-                    {upcomingEvents.map((ev) => (
+
+              {/* Selected Date Detail Panel */}
+              {selectedDate ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="field-label m-0">{selectedDate}</p>
+                    <button
+                      type="button"
+                      onClick={() => openAddEventForDate(selectedDate)}
+                      className="pill pink cursor-pointer border-0"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{t.eventsAddBtn}</span>
+                    </button>
+                  </div>
+
+                  {selectedDayChekis > 0 && (
+                    <div className="rounded-2xl border-2 border-[var(--line)] bg-[var(--sky-soft)] px-3.5 py-2 text-xs font-extrabold text-[var(--sky-deep)]">
+                      {t.eventsChekiCountOnDate(selectedDayChekis)}
+                    </div>
+                  )}
+
+                  {selectedDayEvents.length === 0 ? (
+                    <div className="card flex flex-col items-center border-dashed py-5 text-center">
+                      <p className="text-xs font-bold text-[var(--muted)]">
+                        {t.eventsNoEventsOnDate}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openAddEventForDate(selectedDate)}
+                        className="btn sm mt-3 max-w-[220px]"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>{t.eventsAddOnDate(selectedDate)}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    selectedDayEvents.map((ev) => (
                       <div key={ev.id} className="card-white space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <b className="text-[15px] font-black text-[var(--ink)]">
@@ -197,41 +406,91 @@ export const EventsWalletView: React.FC = () => {
                           <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
                         )}
                       </div>
-                    ))}
-                  </div>
-                )}
-
-                {pastEvents.length > 0 && (
-                  <div className="space-y-2.5">
-                    <p className="field-label m-0">{t.eventsPast}</p>
-                    {pastEvents.map((ev) => (
-                      <div key={ev.id} className="card space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <b className="text-[14.5px] font-black text-[var(--ink)]">
-                            {ev.groupName ? `${ev.groupName} · ` : ''}
-                            {ev.title}
-                          </b>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteEvent(ev.id)}
-                            className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                    ))
+                  )}
+                </div>
+              ) : events.length === 0 ? (
+                <div className="card flex flex-col items-center border-dashed py-6 text-center">
+                  <Mascot pose="guide" size={76} />
+                  <b className="mt-1.5 text-[14.5px] font-black text-[var(--ink)]">
+                    {t.eventsEmptyTitle}
+                  </b>
+                  <p className="mt-1 max-w-xs text-xs font-semibold text-[var(--muted)]">
+                    {t.eventsEmptyDesc}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openAddEventForDate(todayStr)}
+                    className="btn sm mt-3.5 max-w-[200px]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{t.eventsAddBtn}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {upcomingEvents.length > 0 && (
+                    <div className="space-y-2.5">
+                      <p className="field-label m-0">{t.eventsUpcoming}</p>
+                      {upcomingEvents.map((ev) => (
+                        <div key={ev.id} className="card-white space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <b className="text-[15px] font-black text-[var(--ink)]">
+                              {ev.groupName ? `${ev.groupName} · ` : ''}
+                              {ev.title}
+                            </b>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteEvent(ev.id)}
+                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <p className="text-xs font-semibold text-[var(--muted)]">
+                            {ev.date}
+                            {ev.venue ? ` · ${ev.venue}` : ''}
+                          </p>
+                          {ev.note && (
+                            <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
+                          )}
                         </div>
-                        <p className="text-xs font-semibold text-[var(--muted)]">
-                          {ev.date}
-                          {ev.venue ? ` · ${ev.venue}` : ''}
-                        </p>
-                        {ev.note && (
-                          <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
+                      ))}
+                    </div>
+                  )}
+
+                  {pastEvents.length > 0 && (
+                    <div className="space-y-2.5">
+                      <p className="field-label m-0">{t.eventsPast}</p>
+                      {pastEvents.map((ev) => (
+                        <div key={ev.id} className="card space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <b className="text-[14.5px] font-black text-[var(--ink)]">
+                              {ev.groupName ? `${ev.groupName} · ` : ''}
+                              {ev.title}
+                            </b>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteEvent(ev.id)}
+                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <p className="text-xs font-semibold text-[var(--muted)]">
+                            {ev.date}
+                            {ev.venue ? ` · ${ev.venue}` : ''}
+                          </p>
+                          {ev.note && (
+                            <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
               <div className="mascot-row">
@@ -301,7 +560,7 @@ export const EventsWalletView: React.FC = () => {
                             type="button"
                             onClick={() => void handleStepTicket(tk, -1)}
                             aria-label="Decrease"
-                            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--line)] bg-white text-[var(--ink)] shadow-[0_3px_0_var(--line)] active:translate-y-0.5"
+                            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--line)] bg-[var(--panel2)] text-[var(--ink)] shadow-[0_3px_0_var(--line)] active:translate-y-0.5"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
