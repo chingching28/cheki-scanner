@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
+  BarChart3,
   Calendar as CalendarIcon,
   Camera,
   ChevronLeft,
@@ -442,8 +443,8 @@ export const GalleryView: React.FC = () => {
         )}
       </div>
 
-      {/* Bottom Tab Navigation */}
-      <div className="safe-bottom grid grid-cols-2 bg-slate-950 border-t border-white/10">
+      {/* 3-Tab Bottom Navigation */}
+      <div className="safe-bottom grid grid-cols-3 bg-slate-950 border-t border-white/10">
         <button
           type="button"
           onClick={() => setScreen('camera')}
@@ -458,6 +459,14 @@ export const GalleryView: React.FC = () => {
         >
           <Grid className="h-5 w-5" />
           <span className="text-[11px] font-semibold">{t.navAlbum}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setScreen('stats')}
+          className="flex flex-col items-center gap-1 py-2.5 text-slate-400 hover:text-white"
+        >
+          <BarChart3 className="h-5 w-5" />
+          <span className="text-[11px] font-medium">{t.navStats}</span>
         </button>
       </div>
 

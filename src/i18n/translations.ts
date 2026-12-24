@@ -81,6 +81,32 @@ export interface TranslationDict {
   confirmDelete: string;
   noChekisOnDate: string;
 
+  // Milestone 3A: Stats, Timeline & Share
+  navStats: string;
+  statsTitle: string;
+  periodAll: string;
+  periodYear: string;
+  periodMonth: string;
+  kpiTotal: string;
+  kpiMembers: string;
+  kpiEvents: string;
+  kpiDays: string;
+  sectionMemberRank: string;
+  sectionMonthlyTrend: string;
+  sectionShareStudio: string;
+  privacyAutoMasked: string;
+  fieldHashtags: string;
+  btnGenShareCard: string;
+  btnGenWallpaper: string;
+  milestoneFirst: string;
+  milestoneNth: (n: number) => string;
+  timelineTitle: (name: string) => string;
+  firstMetLabel: string;
+  latestMetLabel: string;
+  shareCardTitle: string;
+  generatingImage: string;
+  statsEmptyHint: string;
+
   // Corners
   btnRetake: string;
   titleAdjustCorners: string;
@@ -194,6 +220,31 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     confirmDelete: '確定要由本地相簿刪除呢張拍立得？',
     noChekisOnDate: '呢一日暫時未有拍立得紀錄',
 
+    navStats: '統計',
+    statsTitle: '推活統計與回憶',
+    periodAll: '全部',
+    periodYear: '今年',
+    periodMonth: '本月',
+    kpiTotal: '拍立得總數',
+    kpiMembers: '成員數',
+    kpiEvents: '活動數',
+    kpiDays: '見面日數',
+    sectionMemberRank: '成員排行榜（點開睇時間線）',
+    sectionMonthlyTrend: '每月收藏趨勢',
+    sectionShareStudio: '社群分享與桌布工坊',
+    privacyAutoMasked: '分享圖會自動隱藏私人備註、金額與精準定位',
+    fieldHashtags: '自訂 Hashtag',
+    btnGenShareCard: '一鍵生成統計分享圖',
+    btnGenWallpaper: '生成拍立得手機桌布',
+    milestoneFirst: '首次見面 #1',
+    milestoneNth: (n) => `第 ${n} 張里程碑`,
+    timelineTitle: (name) => `${name} 嘅推活時間線`,
+    firstMetLabel: '首次見面',
+    latestMetLabel: '最近一次',
+    shareCardTitle: '我的推活拍立得紀錄',
+    generatingImage: '正在生成高清圖片...',
+    statsEmptyHint: '存入幾張拍立得去永久相簿之後，就會自動生成統計圖表、成員時間線同手機桌布！',
+
     btnRetake: '重拍',
     titleAdjustCorners: '調整四邊角點',
     btnRedetect: '自動偵測',
@@ -303,6 +354,31 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     confirmDelete: 'このチェキをアルバムから削除しますか？',
     noChekisOnDate: 'この日のチェキはありません',
 
+    navStats: '統計',
+    statsTitle: '推し活統計・思い出',
+    periodAll: '全期間',
+    periodYear: '今年',
+    periodMonth: '今月',
+    kpiTotal: '合計チェキ',
+    kpiMembers: 'メンバー',
+    kpiEvents: 'イベント',
+    kpiDays: '参加日数',
+    sectionMemberRank: 'メンバー別ランキング（タップで年表）',
+    sectionMonthlyTrend: '月別推移',
+    sectionShareStudio: 'SNSシェア・壁紙作成',
+    privacyAutoMasked: '個人メモ・金額・位置情報は自動で非表示になります',
+    fieldHashtags: 'ハッシュタグ',
+    btnGenShareCard: '統計シェア画像を作成',
+    btnGenWallpaper: 'チェキ壁紙コラージュを作成',
+    milestoneFirst: '初チェキ #1',
+    milestoneNth: (n) => `${n}枚目マイルストーン`,
+    timelineTitle: (name) => `${name} との思い出タイムライン`,
+    firstMetLabel: '初めて',
+    latestMetLabel: '最新',
+    shareCardTitle: '推し活チェキレポート',
+    generatingImage: '高画質画像を生成中...',
+    statsEmptyHint: 'アルバムにチェキを保存すると、ランキング・タイムライン・壁紙が自動作成されます。',
+
     btnRetake: '撮り直す',
     titleAdjustCorners: '四隅を調整',
     btnRedetect: '自動検出',
@@ -411,6 +487,31 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnDeleteCheki: 'Delete',
     confirmDelete: 'Delete this Cheki from your local album?',
     noChekisOnDate: 'No Chekis recorded on this date',
+
+    navStats: 'Stats',
+    statsTitle: 'Stats & Memories',
+    periodAll: 'All Time',
+    periodYear: 'This Year',
+    periodMonth: 'This Month',
+    kpiTotal: 'Total Chekis',
+    kpiMembers: 'Members',
+    kpiEvents: 'Events',
+    kpiDays: 'Days',
+    sectionMemberRank: 'Member Leaderboard (tap for timeline)',
+    sectionMonthlyTrend: 'Monthly Activity',
+    sectionShareStudio: 'Share & Wallpaper Studio',
+    privacyAutoMasked: 'Private notes, costs & exact locations are auto-hidden',
+    fieldHashtags: 'Hashtags',
+    btnGenShareCard: 'Generate Stats Share Card',
+    btnGenWallpaper: 'Generate Lock Screen Wallpaper',
+    milestoneFirst: 'First Cheki #1',
+    milestoneNth: (n) => `Milestone #${n}`,
+    timelineTitle: (name) => `${name} Timeline`,
+    firstMetLabel: 'First Met',
+    latestMetLabel: 'Latest',
+    shareCardTitle: 'My Cheki Collection',
+    generatingImage: 'Generating high-res image...',
+    statsEmptyHint: 'Save Chekis to your local album to unlock stats, member milestones, and wallpapers!',
 
     btnRetake: 'Retake',
     titleAdjustCorners: 'Adjust 4 Corners',
