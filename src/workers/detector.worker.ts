@@ -110,63 +110,33 @@ async function handleInit(msg: InitMessage) {
   }
 }
 
-interface LetterboxMeta {
-  scale: number;
-  padX: number;
-  padY: number;
-  newW: number;
-  newH: number;
-  targetSize: number;
-}
-
 /**
- * Resizes RGBA buffer into [1, 3, size, size] NCHW Float32 tensor in RGB order [0..1]
- * using aspect-preserving letterbox padding so tall Instax cards aren't distorted.
+ * Resizes RGBA buffer directly to [1, 3, size, size] NCHW Float32 tensor in RGB order [0..1].
+ * Direct resize (without dark letterbox borders) matches DocAligner training and prevents
+ * false document borders on light/white backgrounds.
  */
 function preprocessRGBA(
   rgba: Uint8ClampedArray,
   srcW: number,
   srcH: number,
   targetSize: number
-): { tensor: ort.Tensor; lb: LetterboxMeta } {
-  const scale = targetSize / Math.max(srcW, srcH);
-  const newW = Math.max(1, Math.round(srcW * scale));
-  const newH = Math.max(1, Math.round(srcH * scale));
-  const padX = Math.floor((targetSize - newW) / 2);
-  const padY = Math.floor((targetSize - newH) / 2);
-
+): ort.Tensor {
   const plane = targetSize * targetSize;
   const data = new Float32Array(3 * plane);
-  // Fill padding with neutral dark-gray (0.45)
-  data.fill(0.45);
 
-  for (let y = 0; y < newH; y++) {
-    const sy = Math.min(srcH - 1, Math.floor(((y + 0.5) * srcH) / newH));
-    const dy = y + padY;
-    for (let x = 0; x < newW; x++) {
-      const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / newW));
-      const dx = x + padX;
+  for (let y = 0; y < targetSize; y++) {
+    const sy = Math.min(srcH - 1, Math.floor(((y + 0.5) * srcH) / targetSize));
+    for (let x = 0; x < targetSize; x++) {
+      const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / targetSize));
       const srcIdx = (sy * srcW + sx) * 4;
-      const dstIdx = dy * targetSize + dx;
+      const dstIdx = y * targetSize + x;
       data[dstIdx] = rgba[srcIdx] / 255.0; // R
       data[plane + dstIdx] = rgba[srcIdx + 1] / 255.0; // G
       data[2 * plane + dstIdx] = rgba[srcIdx + 2] / 255.0; // B
     }
   }
 
-  return {
-    tensor: new ort.Tensor('float32', data, [1, 3, targetSize, targetSize]),
-    lb: { scale, padX, padY, newW, newH, targetSize },
-  };
-}
-
-function unpadPoint(nx: number, ny: number, lb: LetterboxMeta): Point2D {
-  const px = nx * lb.targetSize;
-  const py = ny * lb.targetSize;
-  return {
-    x: Math.max(0.005, Math.min(0.995, (px - lb.padX) / lb.newW)),
-    y: Math.max(0.005, Math.min(0.995, (py - lb.padY) / lb.newH)),
-  };
+  return new ort.Tensor('float32', data, [1, 3, targetSize, targetSize]);
 }
 
 function sigmoid(x: number): number {
@@ -174,8 +144,7 @@ function sigmoid(x: number): number {
 }
 
 function decodeOnnxOutput(
-  tensor: ort.Tensor,
-  lb: LetterboxMeta
+  tensor: ort.Tensor
 ): { quad: Quad; confidence: number; detected: boolean; debug: string } {
   const dims = tensor.dims;
   const raw = tensor.data as Float32Array;
@@ -241,7 +210,10 @@ function decodeOnnxOutput(
       const fx = sumW > 1e-6 ? sumX / sumW : maxX;
       const fy = sumW > 1e-6 ? sumY / sumW : maxY;
 
-      pts.push(unpadPoint((fx + 0.5) / hmW, (fy + 0.5) / hmH, lb));
+      pts.push({
+        x: Math.max(0.005, Math.min(0.995, (fx + 0.5) / hmW)),
+        y: Math.max(0.005, Math.min(0.995, (fy + 0.5) / hmH)),
+      });
     }
 
     // If 3 corners are confident and 1 corner is weak (e.g. covered by marker ink or glare),
@@ -276,7 +248,7 @@ function decodeOnnxOutput(
       quad: valid ? ordered : getDefaultQuad(),
       confidence: avgPeak,
       detected: valid,
-      debug: `v5 hm[${dims.join('x')}] c=[${confList}]${reconstructedIdx >= 0 ? ` fix#${reconstructedIdx}` : ''}`,
+      debug: `v6 hm[${dims.join('x')}] c=[${confList}]${reconstructedIdx >= 0 ? ` fix#${reconstructedIdx}` : ''}`,
     };
   }
 
@@ -288,7 +260,10 @@ function decodeOnnxOutput(
     const normDiv = maxCoord > 1.5 ? inputSize : 1;
 
     for (let i = 0; i < 4; i++) {
-      pts.push(unpadPoint(raw[i * 2] / normDiv, raw[i * 2 + 1] / normDiv, lb));
+      pts.push({
+        x: Math.max(0.005, Math.min(0.995, raw[i * 2] / normDiv)),
+        y: Math.max(0.005, Math.min(0.995, raw[i * 2 + 1] / normDiv)),
+      });
     }
     const ordered = orderQuadCorners(pts);
     const valid = isValidConvexQuad(ordered, 0.03);
@@ -364,7 +339,9 @@ function detectChekiBorder(
   const bgChroma = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
   const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
-  // 2. Compute background similarity mask (1 = likely background, 0 = likely card)
+  const isWhiteOnWhite = bgLuma > 150 && bgChroma < 35;
+
+  // 2. Compute background similarity mask (1 = likely background, 0 = likely card or inner photo)
   const isBg = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const r = rBuf[i];
@@ -374,14 +351,21 @@ function detectChekiBorder(
     const chroma = Math.max(r, g, b) - Math.min(r, g, b);
     const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
 
-    // Bright neutral white paper is strongly NOT background if background is colored or darker
-    const isWhitePaper =
-      luma > 175 &&
-      chroma < 26 &&
-      (bgChroma > 32 || bgLuma < 145);
+    if (isWhiteOnWhite) {
+      // On a light/white table, segment the dark/colored inner Instax photo cleanly
+      if (luma > bgLuma - 28 && chroma < 28) {
+        isBg[i] = 1;
+      }
+    } else {
+      // On a colored/dark table, bright neutral white paper is strongly NOT background
+      const isWhitePaper =
+        luma > 175 &&
+        chroma < 26 &&
+        (bgChroma > 32 || bgLuma < 145);
 
-    if (!isWhitePaper && (dist < 62 || (bgChroma > 35 && chroma > 35))) {
-      isBg[i] = 1;
+      if (!isWhitePaper && (dist < 62 || (bgChroma > 35 && chroma > 35))) {
+        isBg[i] = 1;
+      }
     }
   }
 
@@ -498,13 +482,70 @@ function detectChekiBorder(
     }
   }
 
-  const quad = orderQuadCorners([tl, tr, br, bl]);
+  let quad = orderQuadCorners([tl, tr, br, bl]);
+
+  // If white-on-white mode segmented the inner photo window, expand outward to the exact
+  // physical outer Instax card border using millimeter ratios!
+  if (isWhiteOnWhite && isValidConvexQuad(quad, 0.05)) {
+    const [qTL, qTR, qBR, qBL] = quad;
+    // Estimate inner photo aspect ratio in pixel space
+    const innerW =
+      (Math.hypot((qTR.x - qTL.x) * srcW, (qTR.y - qTL.y) * srcH) +
+        Math.hypot((qBR.x - qBL.x) * srcW, (qBR.y - qBL.y) * srcH)) *
+      0.5;
+    const innerH =
+      (Math.hypot((qBL.x - qTL.x) * srcW, (qBL.y - qTL.y) * srcH) +
+        Math.hypot((qBR.x - qTR.x) * srcW, (qBR.y - qTR.y) * srcH)) *
+      0.5;
+    const ratio = innerH > 1 ? innerW / innerH : 0.74;
+
+    // Select Instax physical margin ratios relative to inner photo size
+    let mLeft = 4 / 46;
+    let mRight = 4 / 46;
+    let mTop = 7 / 62;
+    let mBottom = 17 / 62;
+    if (ratio > 1.25) {
+      // Wide (99x62 inside 108x86)
+      mLeft = 4.5 / 99;
+      mRight = 4.5 / 99;
+    } else if (ratio > 0.88) {
+      // Square (62x62 inside 72x86)
+      mLeft = 5 / 62;
+      mRight = 5 / 62;
+    }
+
+    const clamp = (v: number) => Math.max(0.005, Math.min(0.995, v));
+    const topVec = { x: qTR.x - qTL.x, y: qTR.y - qTL.y };
+    const botVec = { x: qBR.x - qBL.x, y: qBR.y - qBL.y };
+    const leftVec = { x: qBL.x - qTL.x, y: qBL.y - qTL.y };
+    const rightVec = { x: qBR.x - qTR.x, y: qBR.y - qTR.y };
+
+    quad = [
+      {
+        x: clamp(qTL.x - topVec.x * mLeft - leftVec.x * mTop),
+        y: clamp(qTL.y - topVec.y * mLeft - leftVec.y * mTop),
+      },
+      {
+        x: clamp(qTR.x + topVec.x * mRight - rightVec.x * mTop),
+        y: clamp(qTR.y + topVec.y * mRight - rightVec.y * mTop),
+      },
+      {
+        x: clamp(qBR.x + botVec.x * mRight + rightVec.x * mBottom),
+        y: clamp(qBR.y + botVec.y * mRight + rightVec.y * mBottom),
+      },
+      {
+        x: clamp(qBL.x - botVec.x * mLeft + leftVec.x * mBottom),
+        y: clamp(qBL.y - botVec.y * mLeft + leftVec.y * mBottom),
+      },
+    ];
+  }
+
   const valid = isValidConvexQuad(quad, 0.06);
   return {
     quad: valid ? quad : getDefaultQuad(),
     confidence: valid ? 0.78 : 0,
     detected: valid,
-    debug: `border: area=${(areaRatio * 100).toFixed(0)}%`,
+    debug: `${isWhiteOnWhite ? 'wow-expand' : 'border'}: area=${(areaRatio * 100).toFixed(0)}%`,
   };
 }
 
@@ -512,12 +553,12 @@ async function runOnnxWithAutoSize(
   rgba: Uint8ClampedArray,
   srcW: number,
   srcH: number
-): Promise<{ output: ort.Tensor; lb: LetterboxMeta }> {
+): Promise<ort.Tensor> {
   if (!session) throw new Error('No ONNX session');
   try {
-    const { tensor, lb } = preprocessRGBA(rgba, srcW, srcH, inputSize);
+    const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
     const results = await session.run({ [session.inputNames[0]]: tensor });
-    return { output: results[session.outputNames[0]], lb };
+    return results[session.outputNames[0]];
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const match = msg.match(/Expected:\s*(\d+)/i);
@@ -525,9 +566,9 @@ async function runOnnxWithAutoSize(
       const expected = parseInt(match[1], 10);
       if (expected >= 64 && expected <= 1024 && expected !== inputSize) {
         inputSize = expected;
-        const { tensor, lb } = preprocessRGBA(rgba, srcW, srcH, inputSize);
+        const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
         const results = await session.run({ [session.inputNames[0]]: tensor });
-        return { output: results[session.outputNames[0]], lb };
+        return results[session.outputNames[0]];
       }
     }
     throw err;
@@ -542,8 +583,8 @@ async function handleDetect(msg: DetectMessage) {
 
   if (engineMode === 'onnx' && session) {
     try {
-      const { output, lb } = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
-      const decoded = decodeOnnxOutput(output, lb);
+      const output = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
+      const decoded = decodeOnnxOutput(output);
       if (decoded.detected) {
         post({
           type: 'detect-result',
