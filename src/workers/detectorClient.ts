@@ -1,6 +1,8 @@
 import { Quad } from '../engine/homography';
 import type {
+  DetectMultiResponse,
   DetectResponse,
+  DetectedCardResult,
   DetectorEngineMode,
   InitResponse,
   WorkerResponse,
@@ -15,11 +17,17 @@ export interface DetectionResult {
   debug?: string;
 }
 
+export interface MultiDetectionResult {
+  cards: DetectedCardResult[];
+  inferenceMs: number;
+}
+
 class ChekiDetectorClient {
   private worker: Worker | null = null;
   private initPromise: Promise<InitResponse> | null = null;
   private nextId = 1;
   private pending = new Map<number, (res: DetectResponse) => void>();
+  private pendingMulti = new Map<number, (res: DetectMultiResponse) => void>();
   private scratchCanvas: HTMLCanvasElement | null = null;
 
   public engine: DetectorEngineMode = 'fallback';
@@ -44,6 +52,12 @@ class ChekiDetectorClient {
           const cb = this.pending.get(msg.id);
           if (cb) {
             this.pending.delete(msg.id);
+            cb(msg);
+          }
+        } else if (msg.type === 'detect-multi-result') {
+          const cb = this.pendingMulti.get(msg.id);
+          if (cb) {
+            this.pendingMulti.delete(msg.id);
             cb(msg);
           }
         }
@@ -125,6 +139,59 @@ class ChekiDetectorClient {
       this.worker!.postMessage(
         {
           type: 'detect',
+          id,
+          width: w,
+          height: h,
+          rgba: buffer,
+        },
+        [buffer]
+      );
+    });
+  }
+
+  /**
+   * Detects 1 or multiple Chekis in a single photo using the 2-stage multi-card pipeline.
+   */
+  public async detectAllFromSource(
+    source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
+    maxDim = 640
+  ): Promise<MultiDetectionResult> {
+    await this.init();
+    if (!this.worker) {
+      throw new Error('Detector worker not initialized');
+    }
+
+    const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+    const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const w = Math.max(32, Math.round(srcW * scale));
+    const h = Math.max(32, Math.round(srcH * scale));
+
+    if (!this.scratchCanvas) {
+      this.scratchCanvas = document.createElement('canvas');
+    }
+    this.scratchCanvas.width = w;
+    this.scratchCanvas.height = h;
+    const ctx = this.scratchCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Failed to get 2D context');
+
+    ctx.drawImage(source, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const buffer = imgData.data.buffer;
+
+    const id = this.nextId++;
+    return new Promise<MultiDetectionResult>((resolve) => {
+      this.pendingMulti.set(id, (res) => {
+        resolve({
+          cards: res.cards,
+          inferenceMs: res.inferenceMs,
+        });
+      });
+
+      this.worker!.postMessage(
+        {
+          type: 'detect-multi',
           id,
           width: w,
           height: h,

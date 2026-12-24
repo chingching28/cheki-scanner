@@ -22,6 +22,7 @@ import { LOCALE_LABELS } from '../../i18n/translations';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { detectorClient } from '../../workers/detectorClient';
+import { BatchProgress, processBatchFiles } from '../import/batchImport';
 import { useFrameStabilizer } from './useFrameStabilizer';
 
 export const CameraView: React.FC = () => {
@@ -35,6 +36,7 @@ export const CameraView: React.FC = () => {
   const [liveQuad, setLiveQuad] = useState<Quad | null>(null);
   const [stability, setStability] = useState(0);
   const [importing, setImporting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [debugText, setDebugText] = useState<string>('');
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number>(1);
@@ -227,50 +229,18 @@ export const CameraView: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [engineReady, cameraError, autoCapture, digitalZoom, updateStabilizer, captureVideoFrame]);
 
-  // Multi-file album import
+  // Multi-file & Multi-Cheki album import
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     setImporting(true);
+    setBatchProgress({ currentFile: 1, totalFiles: files.length, foundCards: 0 });
 
     try {
-      let firstId: string | null = null;
-      for (const file of files) {
-        const sourceUrl = URL.createObjectURL(file);
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = reject;
-          el.src = sourceUrl;
-        });
-
-        const res = await detectorClient.detectFromSource(img, 320);
-        const quad = res.detected ? res.quad : getDefaultQuad();
-        const ratio = estimateQuadAspectRatio(quad, img.naturalWidth, img.naturalHeight);
-        const formatId = suggestInstaxFormat(ratio);
-        const wbGains = computeWhiteBorderAWB(img, quad, formatId);
-
-        const id = addItem(
-          {
-            sourceUrl,
-            sourceWidth: img.naturalWidth,
-            sourceHeight: img.naturalHeight,
-            quad,
-            formatId,
-            cropMode: 'full',
-            detectDebug: `${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`,
-            enhance: {
-              ...DEFAULT_ENHANCE_PARAMS,
-              wbGains,
-            },
-          },
-          firstId === null
-        );
-        if (!firstId) firstId = id;
-      }
-      setScreen('corners');
+      await processBatchFiles(files, (p) => setBatchProgress(p));
     } finally {
       setImporting(false);
+      setBatchProgress(null);
       e.target.value = '';
     }
   };
@@ -494,6 +464,20 @@ export const CameraView: React.FC = () => {
           className="hidden"
         />
       </div>
+
+      {/* Batch Import Progress Overlay */}
+      {importing && batchProgress && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md px-6 text-center">
+          <Loader2 className="mb-3 h-9 w-9 animate-spin text-pink-400" />
+          <p className="text-sm font-semibold text-white">
+            {t.batchScanning(
+              batchProgress.currentFile,
+              batchProgress.totalFiles,
+              batchProgress.foundCards
+            )}
+          </p>
+        </div>
+      )}
     </div>
   );
 };

@@ -25,6 +25,8 @@ export interface TranslationDict {
   btnAlbumImport: string;
   btnScannedCount: (n: number) => string;
   ariaCapture: string;
+  batchScanning: (curr: number, total: number, found: number) => string;
+  batchImportMore: string;
 
   // Corners
   btnRetake: string;
@@ -85,6 +87,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnAlbumImport: '相簿匯入',
     btnScannedCount: (n) => `已掃 (${n})`,
     ariaCapture: '拍攝拍立得',
+    batchScanning: (curr, total, found) => `正在分析第 ${curr}/${total} 張相片（已切出 ${found} 張拍立得）...`,
+    batchImportMore: '批次匯入',
 
     btnRetake: '重拍',
     titleAdjustCorners: '調整四邊角點',
@@ -141,6 +145,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnAlbumImport: 'アルバム',
     btnScannedCount: (n) => `スキャン (${n})`,
     ariaCapture: 'チェキを撮影',
+    batchScanning: (curr, total, found) => `${curr}/${total} 枚目を解析中（${found}枚のチェキを検出）...`,
+    batchImportMore: '追加読込',
 
     btnRetake: '撮り直す',
     titleAdjustCorners: '四隅を調整',
@@ -197,6 +203,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnAlbumImport: 'Album',
     btnScannedCount: (n) => `Queue (${n})`,
     ariaCapture: 'Capture Cheki',
+    batchScanning: (curr, total, found) => `Scanning photo ${curr}/${total} (${found} Chekis found)...`,
+    batchImportMore: 'Add Photos',
 
     btnRetake: 'Retake',
     titleAdjustCorners: 'Adjust 4 Corners',

@@ -25,13 +25,29 @@ export interface DetectMessage {
   rgba: ArrayBuffer;
 }
 
-export type WorkerRequest = InitMessage | DetectMessage;
+export interface DetectMultiMessage {
+  type: 'detect-multi';
+  id: number;
+  width: number;
+  height: number;
+  rgba: ArrayBuffer;
+}
+
+export type WorkerRequest = InitMessage | DetectMessage | DetectMultiMessage;
 
 export interface InitResponse {
   type: 'init-result';
   ready: boolean;
   engine: DetectorEngineMode;
   message?: string;
+}
+
+export interface DetectedCardResult {
+  quad: Quad;
+  confidence: number;
+  detected: boolean;
+  engine: DetectorEngineMode;
+  debug?: string;
 }
 
 export interface DetectResponse {
@@ -45,7 +61,14 @@ export interface DetectResponse {
   debug?: string;
 }
 
-export type WorkerResponse = InitResponse | DetectResponse;
+export interface DetectMultiResponse {
+  type: 'detect-multi-result';
+  id: number;
+  cards: DetectedCardResult[];
+  inferenceMs: number;
+}
+
+export type WorkerResponse = InitResponse | DetectResponse | DetectMultiResponse;
 
 let session: ort.InferenceSession | null = null;
 let engineMode: DetectorEngineMode = 'fallback';
@@ -618,6 +641,429 @@ async function handleDetect(msg: DetectMessage) {
   });
 }
 
+interface CandidateComponent {
+  pixels: number[];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  cx: number;
+  cy: number;
+  quad: Quad;
+}
+
+/**
+ * Extracts a sub-rectangle RGBA buffer from a source RGBA buffer.
+ */
+function cropRGBA(
+  rgba: Uint8ClampedArray,
+  srcW: number,
+  srcH: number,
+  x0: number,
+  y0: number,
+  cw: number,
+  ch: number
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    const sy = Math.min(srcH - 1, y0 + y);
+    const srcOff = (sy * srcW + x0) * 4;
+    const dstOff = y * cw * 4;
+    out.set(rgba.subarray(srcOff, srcOff + cw * 4), dstOff);
+  }
+  return out;
+}
+
+/**
+ * Expands an inner Instax photo quad outward to the outer white card border.
+ */
+function expandInnerPhotoQuad(quad: Quad, srcW: number, srcH: number): Quad {
+  const [qTL, qTR, qBR, qBL] = quad;
+  const innerW =
+    (Math.hypot((qTR.x - qTL.x) * srcW, (qTR.y - qTL.y) * srcH) +
+      Math.hypot((qBR.x - qBL.x) * srcW, (qBR.y - qBL.y) * srcH)) *
+    0.5;
+  const innerH =
+    (Math.hypot((qBL.x - qTL.x) * srcW, (qBL.y - qTL.y) * srcH) +
+      Math.hypot((qBR.x - qTR.x) * srcW, (qBR.y - qTR.y) * srcH)) *
+    0.5;
+  const ratio = innerH > 1 ? innerW / innerH : 0.74;
+
+  let mLeft = 4 / 46;
+  let mRight = 4 / 46;
+  let mTop = 7 / 62;
+  let mBottom = 17 / 62;
+  if (ratio > 1.25) {
+    mLeft = 4.5 / 99;
+    mRight = 4.5 / 99;
+  } else if (ratio > 0.88) {
+    mLeft = 5 / 62;
+    mRight = 5 / 62;
+  }
+
+  const clamp = (v: number) => Math.max(0.005, Math.min(0.995, v));
+  const topVec = { x: qTR.x - qTL.x, y: qTR.y - qTL.y };
+  const botVec = { x: qBR.x - qBL.x, y: qBR.y - qBL.y };
+  const leftVec = { x: qBL.x - qTL.x, y: qBL.y - qTL.y };
+  const rightVec = { x: qBR.x - qTR.x, y: qBR.y - qTR.y };
+
+  return [
+    {
+      x: clamp(qTL.x - topVec.x * mLeft - leftVec.x * mTop),
+      y: clamp(qTL.y - topVec.y * mLeft - leftVec.y * mTop),
+    },
+    {
+      x: clamp(qTR.x + topVec.x * mRight - rightVec.x * mTop),
+      y: clamp(qTR.y + topVec.y * mRight - rightVec.y * mTop),
+    },
+    {
+      x: clamp(qBR.x + botVec.x * mRight + rightVec.x * mBottom),
+      y: clamp(qBR.y + botVec.y * mRight + rightVec.y * mBottom),
+    },
+    {
+      x: clamp(qBL.x - botVec.x * mLeft + leftVec.x * mBottom),
+      y: clamp(qBL.y - botVec.y * mLeft + leftVec.y * mBottom),
+    },
+  ];
+}
+
+/**
+ * Stage 1 of Multi-Cheki detection: finds all distinct Cheki candidate regions (2 to 12 cards).
+ */
+function findCandidateComponents(
+  rgba: Uint8ClampedArray,
+  srcW: number,
+  srcH: number
+): { candidates: CandidateComponent[]; isWhiteOnWhite: boolean } {
+  const scale = Math.min(1, 240 / Math.max(srcW, srcH));
+  const w = Math.max(32, Math.round(srcW * scale));
+  const h = Math.max(32, Math.round(srcH * scale));
+  const n = w * h;
+
+  const rBuf = new Uint8Array(n);
+  const gBuf = new Uint8Array(n);
+  const bBuf = new Uint8Array(n);
+
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(srcH - 1, Math.floor((y * srcH) / h));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(srcW - 1, Math.floor((x * srcW) / w));
+      const srcIdx = (sy * srcW + sx) * 4;
+      const i = y * w + x;
+      rBuf[i] = rgba[srcIdx];
+      gBuf[i] = rgba[srcIdx + 1];
+      bBuf[i] = rgba[srcIdx + 2];
+    }
+  }
+
+  // Estimate background from outer 3% ring
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  let bgCount = 0;
+  const ring = Math.max(2, Math.round(Math.min(w, h) * 0.03));
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (x < ring || x >= w - ring || y < ring || y >= h - ring) {
+        const i = y * w + x;
+        bgR += rBuf[i];
+        bgG += gBuf[i];
+        bgB += bBuf[i];
+        bgCount++;
+      }
+    }
+  }
+  bgR /= Math.max(1, bgCount);
+  bgG /= Math.max(1, bgCount);
+  bgB /= Math.max(1, bgCount);
+  const bgChroma = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+  const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+  const isWhiteOnWhite = bgLuma > 150 && bgChroma < 35;
+
+  const isBg = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = rBuf[i];
+    const g = gBuf[i];
+    const b = bBuf[i];
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+
+    if (isWhiteOnWhite) {
+      if (luma > bgLuma - 28 && chroma < 28) isBg[i] = 1;
+    } else {
+      const isWhitePaper = luma > 175 && chroma < 26 && (bgChroma > 32 || bgLuma < 145);
+      if (!isWhitePaper && (dist < 60 || (bgChroma > 35 && chroma > 35))) {
+        isBg[i] = 1;
+      }
+    }
+  }
+
+  // Flood-fill background from image perimeter
+  const visitedBg = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  const pushIfBg = (x: number, y: number) => {
+    const idx = y * w + x;
+    if (isBg[idx] && !visitedBg[idx]) {
+      visitedBg[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    pushIfBg(x, 0);
+    pushIfBg(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    pushIfBg(0, y);
+    pushIfBg(w - 1, y);
+  }
+  while (head < tail) {
+    const idx = queue[head++];
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x > 0) pushIfBg(x - 1, y);
+    if (x + 1 < w) pushIfBg(x + 1, y);
+    if (y > 0) pushIfBg(x, y - 1);
+    if (y + 1 < h) pushIfBg(x, y + 1);
+  }
+
+  // Extract all valid card-sized connected components
+  const compVisited = new Uint8Array(n);
+  const candidates: CandidateComponent[] = [];
+
+  for (let i = 0; i < n; i++) {
+    if (visitedBg[i] || compVisited[i]) continue;
+    let cHead = 0;
+    let cTail = 0;
+    queue[cTail++] = i;
+    compVisited[i] = 1;
+    const pixels: number[] = [];
+    let minX = w;
+    let maxX = 0;
+    let minY = h;
+    let maxY = 0;
+
+    while (cHead < cTail) {
+      const cur = queue[cHead++];
+      pixels.push(cur);
+      const x = cur % w;
+      const y = (cur - x) / w;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
+      const neighbors = [
+        x > 0 ? cur - 1 : -1,
+        x + 1 < w ? cur + 1 : -1,
+        y > 0 ? cur - w : -1,
+        y + 1 < h ? cur + w : -1,
+      ];
+      for (const nb of neighbors) {
+        if (nb >= 0 && !visitedBg[nb] && !compVisited[nb]) {
+          compVisited[nb] = 1;
+          queue[cTail++] = nb;
+        }
+      }
+    }
+
+    const areaRatio = pixels.length / n;
+    const bw = maxX - minX + 1;
+    const bh = maxY - minY + 1;
+    const bboxRatio = bw / Math.max(1, bh);
+    const fillRatio = pixels.length / Math.max(1, bw * bh);
+
+    // Accept card-sized compact regions (up to 9+ cards per photo)
+    if (
+      areaRatio >= 0.025 &&
+      areaRatio <= 0.92 &&
+      bboxRatio >= 0.32 &&
+      bboxRatio <= 2.6 &&
+      fillRatio >= 0.42
+    ) {
+      let tl: Point2D = { x: 1, y: 1 };
+      let tr: Point2D = { x: 0, y: 1 };
+      let br: Point2D = { x: 0, y: 0 };
+      let bl: Point2D = { x: 1, y: 0 };
+      let minSum = Infinity;
+      let maxSum = -Infinity;
+      let minDiff = Infinity;
+      let maxDiff = -Infinity;
+
+      for (const idx of pixels) {
+        const px = (idx % w) / w;
+        const py = ((idx - (idx % w)) / w) / h;
+        const sum = px + py;
+        const diff = py - px;
+        if (sum < minSum) {
+          minSum = sum;
+          tl = { x: px, y: py };
+        }
+        if (sum > maxSum) {
+          maxSum = sum;
+          br = { x: px, y: py };
+        }
+        if (diff < minDiff) {
+          minDiff = diff;
+          tr = { x: px, y: py };
+        }
+        if (diff > maxDiff) {
+          maxDiff = diff;
+          bl = { x: px, y: py };
+        }
+      }
+
+      let quad = orderQuadCorners([tl, tr, br, bl]);
+      if (isWhiteOnWhite && isValidConvexQuad(quad, 0.015)) {
+        quad = expandInnerPhotoQuad(quad, srcW, srcH);
+      }
+
+      if (isValidConvexQuad(quad, 0.018)) {
+        candidates.push({
+          pixels,
+          minX: minX / w,
+          maxX: maxX / w,
+          minY: minY / h,
+          maxY: maxY / h,
+          cx: (minX + maxX) / (2 * w),
+          cy: (minY + maxY) / (2 * h),
+          quad,
+        });
+      }
+    }
+  }
+
+  // Sort in natural reading order (top-to-bottom rows, left-to-right within row)
+  candidates.sort((a, b) => {
+    const rowDiff = Math.floor(a.cy * 4) - Math.floor(b.cy * 4);
+    if (rowDiff !== 0) return rowDiff;
+    return a.cx - b.cx;
+  });
+
+  return { candidates: candidates.slice(0, 12), isWhiteOnWhite };
+}
+
+/**
+ * 2-Stage Multi-Cheki Detector:
+ * - If 0 or 1 card found -> runs full single-card DocAligner pipeline
+ * - If 2+ cards found -> runs DocAligner ONNX on each cropped card region for exact corners
+ */
+async function handleDetectMulti(msg: DetectMultiMessage) {
+  const t0 = performance.now();
+  const rgba = new Uint8ClampedArray(msg.rgba);
+
+  const { candidates, isWhiteOnWhite } = findCandidateComponents(rgba, msg.width, msg.height);
+
+  // Single card (or fallback) -> use full single-card detection pipeline
+  if (candidates.length <= 1) {
+    let onnxDebug = '';
+    if (engineMode === 'onnx' && session) {
+      try {
+        const output = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
+        const decoded = decodeOnnxOutput(output);
+        if (decoded.detected) {
+          post({
+            type: 'detect-multi-result',
+            id: msg.id,
+            cards: [
+              {
+                quad: decoded.quad,
+                confidence: decoded.confidence,
+                detected: true,
+                engine: 'onnx',
+                debug: decoded.debug,
+              },
+            ],
+            inferenceMs: Math.round(performance.now() - t0),
+          });
+          return;
+        }
+        onnxDebug = `onnx-miss(${decoded.debug}) → `;
+      } catch (err) {
+        onnxDebug = `onnx-err(${err instanceof Error ? err.message.slice(0, 30) : 'err'}) → `;
+      }
+    }
+
+    const single = detectChekiBorder(rgba, msg.width, msg.height);
+    post({
+      type: 'detect-multi-result',
+      id: msg.id,
+      cards: [
+        {
+          quad: single.quad,
+          confidence: single.confidence,
+          detected: single.detected,
+          engine: 'fallback',
+          debug: `${onnxDebug}${single.debug}`,
+        },
+      ],
+      inferenceMs: Math.round(performance.now() - t0),
+    });
+    return;
+  }
+
+  // Multi-card (2+ Chekis in one photo): Stage 2 per-card ONNX refinement
+  const cards: DetectedCardResult[] = [];
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const c = candidates[idx];
+
+    if (!isWhiteOnWhite && engineMode === 'onnx' && session) {
+      // Pad candidate bounding box by 18% for clean DocAligner context
+      const bw = c.maxX - c.minX;
+      const bh = c.maxY - c.minY;
+      const padX = bw * 0.18;
+      const padY = bh * 0.18;
+
+      const x0 = Math.max(0, Math.floor((c.minX - padX) * msg.width));
+      const y0 = Math.max(0, Math.floor((c.minY - padY) * msg.height));
+      const x1 = Math.min(msg.width, Math.ceil((c.maxX + padX) * msg.width));
+      const y1 = Math.min(msg.height, Math.ceil((c.maxY + padY) * msg.height));
+      const cw = Math.max(16, x1 - x0);
+      const ch = Math.max(16, y1 - y0);
+
+      try {
+        const subRgba = cropRGBA(rgba, msg.width, msg.height, x0, y0, cw, ch);
+        const output = await runOnnxWithAutoSize(subRgba, cw, ch);
+        const decoded = decodeOnnxOutput(output);
+        if (decoded.detected) {
+          const mappedQuad = decoded.quad.map((pt) => ({
+            x: Math.max(0.005, Math.min(0.995, (x0 + pt.x * cw) / msg.width)),
+            y: Math.max(0.005, Math.min(0.995, (y0 + pt.y * ch) / msg.height)),
+          })) as Quad;
+
+          cards.push({
+            quad: orderQuadCorners(mappedQuad),
+            confidence: decoded.confidence,
+            detected: true,
+            engine: 'onnx',
+            debug: `multi#${idx + 1}/${candidates.length} ${decoded.debug}`,
+          });
+          continue;
+        }
+      } catch {
+        // Fall through to component quad
+      }
+    }
+
+    cards.push({
+      quad: c.quad,
+      confidence: 0.78,
+      detected: true,
+      engine: 'fallback',
+      debug: `multi#${idx + 1}/${candidates.length} ${isWhiteOnWhite ? 'wow-expand' : 'border'}`,
+    });
+  }
+
+  post({
+    type: 'detect-multi-result',
+    id: msg.id,
+    cards,
+    inferenceMs: Math.round(performance.now() - t0),
+  });
+}
+
 function post(msg: WorkerResponse) {
   self.postMessage(msg);
 }
@@ -628,5 +1074,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     void handleInit(msg);
   } else if (msg.type === 'detect') {
     void handleDetect(msg);
+  } else if (msg.type === 'detect-multi') {
+    void handleDetectMulti(msg);
   }
 };

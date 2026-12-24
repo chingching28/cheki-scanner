@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Camera,
   Download,
   FolderArchive,
+  ImagePlus,
   Share2,
   SlidersHorizontal,
   Trash2,
@@ -12,6 +13,7 @@ import { INSTAX_FORMATS } from '../../constants/instaxFormats';
 import { renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
 import { ScannedItem, useScanStore } from '../../store/scanQueueStore';
+import { BatchProgress, processBatchFiles } from '../import/batchImport';
 import { downloadAsZip, saveOrShareImages } from './exportImage';
 
 async function ensureRenderedBlob(
@@ -45,7 +47,24 @@ export const QueueView: React.FC = () => {
   const removeItem = useScanStore((s) => s.removeItem);
   const clearQueue = useScanStore((s) => s.clearQueue);
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
+
+  const handleImportMore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setImporting(true);
+    setBatchProgress({ currentFile: 1, totalFiles: files.length, foundCards: 0 });
+    try {
+      await processBatchFiles(files, (p) => setBatchProgress(p));
+    } finally {
+      setImporting(false);
+      setBatchProgress(null);
+      e.target.value = '';
+    }
+  };
 
   const handleExportAll = async (forceZip = false) => {
     if (items.length === 0) return;
@@ -71,29 +90,50 @@ export const QueueView: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-950">
+    <div className="relative flex h-full w-full flex-col bg-slate-950">
       {/* Header */}
-      <div className="safe-top flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <button
-          type="button"
-          onClick={() => setScreen('camera')}
-          className="flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
-        >
-          <Camera className="h-3.5 w-3.5" />
-          <span>{t.btnScanMore}</span>
-        </button>
+      <div className="safe-top flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setScreen('camera')}
+            className="flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span>{t.btnScanMore}</span>
+          </button>
 
-        <span className="text-sm font-semibold text-white">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            className="flex items-center gap-1 rounded-full bg-pink-500/20 px-2.5 py-1.5 text-xs font-medium text-pink-200 border border-pink-400/30"
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            <span>{t.batchImportMore}</span>
+          </button>
+        </div>
+
+        <span className="text-xs font-semibold text-white truncate">
           {t.titleQueue(items.length)}
         </span>
 
         <button
           type="button"
           onClick={clearQueue}
-          className="text-xs font-medium text-rose-400 hover:text-rose-300"
+          className="text-xs font-medium text-rose-400 hover:text-rose-300 shrink-0"
         >
           {t.btnClear}
         </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleImportMore}
+          className="hidden"
+        />
       </div>
 
       {/* Grid */}
@@ -187,6 +227,19 @@ export const QueueView: React.FC = () => {
           {t.iosSaveHint}
         </p>
       </div>
+
+      {importing && batchProgress && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md px-6 text-center">
+          <Loader2 className="mb-3 h-9 w-9 animate-spin text-pink-400" />
+          <p className="text-sm font-semibold text-white">
+            {t.batchScanning(
+              batchProgress.currentFile,
+              batchProgress.totalFiles,
+              batchProgress.foundCards
+            )}
+          </p>
+        </div>
+      )}
     </div>
   );
 };

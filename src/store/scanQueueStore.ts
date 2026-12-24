@@ -127,9 +127,14 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
   },
 
   removeItem: (id) => {
-    const target = get().items.find((it) => it.id === id);
+    const items = get().items;
+    const target = items.find((it) => it.id === id);
     if (target) {
-      URL.revokeObjectURL(target.sourceUrl);
+      // Only revoke sourceUrl if no other sibling Cheki from the same multi-card photo shares it
+      const sharedSource = items.some((it) => it.id !== id && it.sourceUrl === target.sourceUrl);
+      if (!sharedSource) {
+        URL.revokeObjectURL(target.sourceUrl);
+      }
       if (target.outputUrl) URL.revokeObjectURL(target.outputUrl);
     }
     set((state) => {
