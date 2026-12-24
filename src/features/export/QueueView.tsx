@@ -146,7 +146,7 @@ export const QueueView: React.FC = () => {
             >
               <button
                 type="button"
-                onClick={() => selectItem(item.id, 'enhance')}
+                onClick={() => selectItem(item.id, 'corners')}
                 className="relative aspect-[54/86] w-full overflow-hidden bg-slate-950"
               >
                 <img

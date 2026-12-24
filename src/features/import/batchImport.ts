@@ -12,11 +12,10 @@ export interface BatchProgress {
 }
 
 /**
- * Processes 1 or multiple image files, automatically detecting 1 or multiple Chekis
- * per image.
- * - If total result is 1 single Cheki from 1 photo -> navigates to `corners` for quick review.
- * - If multiple photos or multiple Chekis in 1 photo -> auto-renders all straightened Chekis
- *   and opens `queue` so the user can inspect/tweak any card or export all at once!
+ * Processes 1 or multiple image files (1 Cheki per photo).
+ * - Single photo -> opens `corners` for immediate 4-corner review.
+ * - Multiple photos -> detects & auto-renders all Chekis into `queue` so the user
+ *   can tap any card to fine-tune its corners or export all at once.
  */
 export async function processBatchFiles(
   files: File[],
@@ -45,55 +44,39 @@ export async function processBatchFiles(
       el.src = sourceUrl;
     });
 
-    const multiRes = await detectorClient.detectAllFromSource(img, 640);
-    const cards =
-      multiRes.cards.length > 0
-        ? multiRes.cards
-        : [
-            {
-              quad: getDefaultQuad(),
-              confidence: 0,
-              detected: false,
-              engine: 'fallback' as const,
-              debug: 'default',
-            },
-          ];
+    const res = await detectorClient.detectFromSource(img, 320);
+    const quad = res.detected ? res.quad : getDefaultQuad();
+    const ratio = estimateQuadAspectRatio(quad, img.naturalWidth, img.naturalHeight);
+    const formatId = suggestInstaxFormat(ratio);
+    const wbGains = computeWhiteBorderAWB(img, quad, formatId);
+    const enhance = {
+      ...DEFAULT_ENHANCE_PARAMS,
+      wbGains,
+    };
 
-    for (const card of cards) {
-      const quad = card.detected ? card.quad : getDefaultQuad();
-      const ratio = estimateQuadAspectRatio(quad, img.naturalWidth, img.naturalHeight);
-      const formatId = suggestInstaxFormat(ratio);
-      const wbGains = computeWhiteBorderAWB(img, quad, formatId);
-      const enhance = {
-        ...DEFAULT_ENHANCE_PARAMS,
-        wbGains,
-      };
+    const id = addItem(
+      {
+        sourceUrl,
+        sourceWidth: img.naturalWidth,
+        sourceHeight: img.naturalHeight,
+        quad,
+        formatId,
+        cropMode: 'full',
+        detectDebug: `${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`,
+        enhance,
+      },
+      firstId === null
+    );
 
-      const id = addItem(
-        {
-          sourceUrl,
-          sourceWidth: img.naturalWidth,
-          sourceHeight: img.naturalHeight,
-          quad,
-          formatId,
-          cropMode: 'full',
-          detectDebug: `${card.engine} ${multiRes.inferenceMs}ms | ${card.debug ?? ''}`,
-          enhance,
-        },
-        firstId === null
-      );
-
-      if (!firstId) firstId = id;
-      foundCards++;
-      createdEntries.push({ id, img, quad, formatId, enhance });
-      onProgress?.({ currentFile: i + 1, totalFiles: files.length, foundCards });
-    }
+    if (!firstId) firstId = id;
+    foundCards++;
+    createdEntries.push({ id, img, quad, formatId, enhance });
+    onProgress?.({ currentFile: i + 1, totalFiles: files.length, foundCards });
   }
 
-  const isBatch = files.length > 1 || foundCards > 1;
+  const isBatch = files.length > 1;
 
   if (isBatch) {
-    // Auto-render all straightened Chekis in batch mode so the queue shows crisp results right away
     for (const entry of createdEntries) {
       try {
         const blob = await renderChekiToBlob(
@@ -105,7 +88,7 @@ export async function processBatchFiles(
         );
         setItemOutput(entry.id, blob);
       } catch {
-        // Keep unrendered item in queue so user can manually adjust corners
+        // Keep item in queue so user can tap it to adjust corners manually
       }
     }
     setScreen('queue');
