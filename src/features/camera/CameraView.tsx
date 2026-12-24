@@ -32,11 +32,14 @@ export const CameraView: React.FC = () => {
   const [liveQuad, setLiveQuad] = useState<Quad | null>(null);
   const [stability, setStability] = useState(0);
   const [importing, setImporting] = useState(false);
+  const [debugText, setDebugText] = useState<string>('');
+  const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
 
   const engineMode = useScanStore((s) => s.engineMode);
   const engineReady = useScanStore((s) => s.engineReady);
+  const engineMessage = useScanStore((s) => s.engineMessage);
   const offlineReady = useScanStore((s) => s.offlineReady);
   const items = useScanStore((s) => s.items);
   const addItem = useScanStore((s) => s.addItem);
@@ -151,7 +154,13 @@ export const CameraView: React.FC = () => {
       }
       busyDetectRef.current = true;
       try {
+        setVideoAspect((prev) =>
+          prev.w === video.videoWidth && prev.h === video.videoHeight
+            ? prev
+            : { w: video.videoWidth, h: video.videoHeight }
+        );
         const res = await detectorClient.detectFromSource(video, 256);
+        setDebugText(`${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`);
         const stab = updateStabilizer(res.detected, res.quad);
         setLiveQuad(stab.smoothedQuad);
         setStability(stab.stabilityProgress);
@@ -266,52 +275,66 @@ export const CameraView: React.FC = () => {
           </div>
         ) : (
           <>
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              className="h-full w-full object-cover"
-            />
+            <div className="relative flex h-full w-full items-center justify-center">
+              <div
+                className="relative max-h-full max-w-full"
+                style={
+                  videoAspect.w && videoAspect.h
+                    ? { aspectRatio: `${videoAspect.w} / ${videoAspect.h}`, width: '100%' }
+                    : { width: '100%', height: '100%' }
+                }
+              >
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="h-full w-full object-contain"
+                />
 
-            {/* Live AI Quad Overlay */}
-            <svg
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 h-full w-full"
-            >
-              {liveQuad && (
-                <>
-                  <polygon
-                    points={liveQuad.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
-                    fill={stability > 0.5 ? 'rgba(236,72,153,0.18)' : 'rgba(56,189,248,0.12)'}
-                    stroke={stability > 0.5 ? '#ec4899' : '#38bdf8'}
-                    strokeWidth="0.7"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  {liveQuad.map((p, idx) => (
-                    <circle
-                      key={idx}
-                      cx={p.x * 100}
-                      cy={p.y * 100}
-                      r="1.4"
-                      fill="#ffffff"
-                      stroke="#ec4899"
-                      strokeWidth="0.6"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  ))}
-                </>
-              )}
-            </svg>
+                {/* Live AI Quad Overlay — aligned 1:1 with video frame */}
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                >
+                  {liveQuad && (
+                    <>
+                      <polygon
+                        points={liveQuad.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                        fill={stability > 0.5 ? 'rgba(236,72,153,0.18)' : 'rgba(56,189,248,0.12)'}
+                        stroke={stability > 0.5 ? '#ec4899' : '#38bdf8'}
+                        strokeWidth="2.5"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      {liveQuad.map((p, idx) => (
+                        <circle
+                          key={idx}
+                          cx={p.x * 100}
+                          cy={p.y * 100}
+                          r="1.6"
+                          fill="#ffffff"
+                          stroke="#ec4899"
+                          strokeWidth="1.5"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                    </>
+                  )}
+                </svg>
+              </div>
+            </div>
 
-            {/* Stability hint pill */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+            {/* Stability & Diagnostic hint pill */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-1.5 px-4">
               <div className="rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
                 {liveQuad
                   ? stability > 0.35 && autoCapture
                     ? `保持穩定，自動掃瞄中 ${Math.round(stability * 100)}%...`
                     : '已偵測到拍立得邊框，撳快門或保持穩定'
-                  : '將拍立得置於鏡頭中央（深色背景效果更佳）'}
+                  : '將拍立得置於鏡頭中央'}
+              </div>
+              <div className="max-w-full truncate rounded-full bg-black/60 px-3 py-0.5 font-mono text-[10px] text-slate-400">
+                {debugText || engineMessage}
               </div>
             </div>
           </>

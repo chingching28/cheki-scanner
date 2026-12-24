@@ -12,6 +12,7 @@ export interface DetectionResult {
   detected: boolean;
   engine: DetectorEngineMode;
   inferenceMs: number;
+  debug?: string;
 }
 
 class ChekiDetectorClient {
@@ -110,6 +111,7 @@ class ChekiDetectorClient {
           detected: res.detected,
           engine: res.engine,
           inferenceMs: res.inferenceMs,
+          debug: res.debug,
         });
       });
 

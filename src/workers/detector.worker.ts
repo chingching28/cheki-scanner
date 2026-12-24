@@ -42,6 +42,7 @@ export interface DetectResponse {
   detected: boolean;
   engine: DetectorEngineMode;
   inferenceMs: number;
+  debug?: string;
 }
 
 export type WorkerResponse = InitResponse | DetectResponse;
@@ -56,25 +57,37 @@ async function handleInit(msg: InitMessage) {
     ort.env.wasm.wasmPaths = msg.wasmBaseUrl;
     ort.env.wasm.numThreads = 1; // Safe without COOP/COEP headers on static hosts
 
-    // Check if the ONNX model exists locally before creating a session
-    const head = await fetch(msg.modelUrl, { method: 'HEAD' });
-    if (!head.ok) {
+    // Verify ONNX model exists locally
+    const res = await fetch(msg.modelUrl);
+    if (!res.ok) {
       engineMode = 'fallback';
       post({
         type: 'init-result',
         ready: true,
         engine: 'fallback',
-        message: '未偵測到 docaligner.onnx，已自動啟用內建輕量邊緣偵測引擎（執行 npm run download-model 可啟用 AI 模型）',
+        message: `模型下載狀態 HTTP ${res.status}，已切換內建偵測`,
       });
       return;
     }
 
-    session = await ort.InferenceSession.create(msg.modelUrl, {
+    const modelBuf = await res.arrayBuffer();
+    if (modelBuf.byteLength < 100_000) {
+      engineMode = 'fallback';
+      post({
+        type: 'init-result',
+        ready: true,
+        engine: 'fallback',
+        message: '模型檔案無效（過小），已切換內建偵測',
+      });
+      return;
+    }
+
+    session = await ort.InferenceSession.create(modelBuf, {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',
     });
 
-    // Try reading input spatial size from metadata if available, default 256
+    // Probe input size with a tiny dummy check or inspect metadata if present
     inputSize = 256;
     engineMode = 'onnx';
 
@@ -82,7 +95,7 @@ async function handleInit(msg: InitMessage) {
       type: 'init-result',
       ready: true,
       engine: 'onnx',
-      message: 'DocAligner ONNX AI 模型已就緒（可離線運作）',
+      message: `ONNX AI 就緒 (${session.inputNames.join(',')} → ${session.outputNames.join(',')})`,
     });
   } catch (err) {
     session = null;
@@ -91,13 +104,14 @@ async function handleInit(msg: InitMessage) {
       type: 'init-result',
       ready: true,
       engine: 'fallback',
-      message: `AI 模型載入失敗，已切換至內建邊緣偵測：${err instanceof Error ? err.message : String(err)}`,
+      message: `ONNX 載入失敗：${err instanceof Error ? err.message : String(err)}`,
     });
   }
 }
 
 /**
- * Resizes RGBA buffer to [1, 3, size, size] NCHW Float32 tensor normalized to [0, 1].
+ * Resizes RGBA buffer to [1, 3, size, size] NCHW Float32 tensor in BGR order (DocAligner / OpenCV convention),
+ * normalized to [0, 1].
  */
 function preprocessRGBA(
   rgba: Uint8ClampedArray,
@@ -114,22 +128,29 @@ function preprocessRGBA(
       const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / targetSize));
       const srcIdx = (sy * srcW + sx) * 4;
       const dstIdx = y * targetSize + x;
-      data[dstIdx] = rgba[srcIdx] / 255.0;
-      data[plane + dstIdx] = rgba[srcIdx + 1] / 255.0;
-      data[2 * plane + dstIdx] = rgba[srcIdx + 2] / 255.0;
+      // DocAligner (Capybara/OpenCV) expects BGR channel order in [0, 1]
+      data[dstIdx] = rgba[srcIdx + 2] / 255.0; // B
+      data[plane + dstIdx] = rgba[srcIdx + 1] / 255.0; // G
+      data[2 * plane + dstIdx] = rgba[srcIdx] / 255.0; // R
     }
   }
 
   return new ort.Tensor('float32', data, [1, 3, targetSize, targetSize]);
 }
 
+function sigmoid(x: number): number {
+  return 1 / (1 + Math.exp(-x));
+}
+
 /**
  * Decodes DocAligner output tensor.
- * Supports both:
- *  - Heatmap output: [1, 4, H, W] (4 corner heatmaps with sub-pixel peak refinement)
- *  - Direct point regression output: [1, 8] (normalized x0,y0..x3,y3)
+ * Supports:
+ *  - Heatmap output: [1, 4, H, W] (both probability [0..1] and raw logits)
+ *  - Direct point regression output: [1, 8] or [1, 4, 2]
  */
-function decodeOnnxOutput(tensor: ort.Tensor): { quad: Quad; confidence: number; detected: boolean } {
+function decodeOnnxOutput(
+  tensor: ort.Tensor
+): { quad: Quad; confidence: number; detected: boolean; debug: string } {
   const dims = tensor.dims;
   const raw = tensor.data as Float32Array;
 
@@ -138,40 +159,58 @@ function decodeOnnxOutput(tensor: ort.Tensor): { quad: Quad; confidence: number;
     const hmH = dims[2];
     const hmW = dims[3];
     const stride = hmH * hmW;
+
+    // Check if values look like raw logits (outside [-0.1, 1.1])
+    let globalMin = Infinity;
+    let globalMax = -Infinity;
+    for (let i = 0; i < Math.min(raw.length, 4 * stride); i += 7) {
+      if (raw[i] < globalMin) globalMin = raw[i];
+      if (raw[i] > globalMax) globalMax = raw[i];
+    }
+    const needsSigmoid = globalMin < -0.25 || globalMax > 1.25;
+
     const pts: Point2D[] = [];
-    let confSum = 0;
+    const peakConfs: number[] = [];
 
     for (let c = 0; c < 4; c++) {
       const offset = c * stride;
       let maxVal = -Infinity;
       let maxX = 0;
       let maxY = 0;
+
       for (let y = 0; y < hmH; y++) {
         const rowOff = offset + y * hmW;
         for (let x = 0; x < hmW; x++) {
-          const v = raw[rowOff + x];
-          if (v > maxVal) {
-            maxVal = v;
+          const rawV = raw[rowOff + x];
+          if (rawV > maxVal) {
+            maxVal = rawV;
             maxX = x;
             maxY = y;
           }
         }
       }
 
-      // Sub-pixel 3x3 weighted centroid refinement around peak
+      const peakProb = needsSigmoid ? sigmoid(maxVal) : Math.max(0, Math.min(1, maxVal));
+      peakConfs.push(peakProb);
+
+      // 5x5 weighted centroid refinement around peak (mirrors DocAligner contour centroid)
+      const threshold = peakProb * 0.45;
       let sumW = 0;
       let sumX = 0;
       let sumY = 0;
-      for (let dy = -1; dy <= 1; dy++) {
+      for (let dy = -2; dy <= 2; dy++) {
         const ny = maxY + dy;
         if (ny < 0 || ny >= hmH) continue;
-        for (let dx = -1; dx <= 1; dx++) {
+        for (let dx = -2; dx <= 2; dx++) {
           const nx = maxX + dx;
           if (nx < 0 || nx >= hmW) continue;
-          const w = Math.max(0, raw[offset + ny * hmW + nx]);
-          sumW += w;
-          sumX += nx * w;
-          sumY += ny * w;
+          const v = raw[offset + ny * hmW + nx];
+          const p = needsSigmoid ? sigmoid(v) : v;
+          if (p >= threshold && p > 0) {
+            sumW += p;
+            sumX += nx * p;
+            sumY += ny * p;
+          }
         }
       }
 
@@ -179,53 +218,64 @@ function decodeOnnxOutput(tensor: ort.Tensor): { quad: Quad; confidence: number;
       const fy = sumW > 1e-6 ? sumY / sumW : maxY;
 
       pts.push({
-        x: Math.max(0, Math.min(1, (fx + 0.5) / hmW)),
-        y: Math.max(0, Math.min(1, (fy + 0.5) / hmH)),
+        x: Math.max(0.005, Math.min(0.995, (fx + 0.5) / hmW)),
+        y: Math.max(0.005, Math.min(0.995, (fy + 0.5) / hmH)),
       });
-      confSum += Math.max(0, Math.min(1, maxVal));
     }
 
     const ordered = orderQuadCorners(pts);
-    const confidence = confSum / 4;
-    const valid = confidence > 0.25 && isValidConvexQuad(ordered, 0.04);
+    const minPeak = Math.min(...peakConfs);
+    const avgPeak = peakConfs.reduce((a, b) => a + b, 0) / 4;
+    const valid = avgPeak > 0.12 && minPeak > 0.05 && isValidConvexQuad(ordered, 0.02);
+
     return {
       quad: valid ? ordered : getDefaultQuad(),
-      confidence,
+      confidence: avgPeak,
       detected: valid,
+      debug: `hm[${dims.join('x')}] conf=${avgPeak.toFixed(2)} min=${minPeak.toFixed(2)}`,
     };
   }
 
-  // Case 2: Direct 8-value coordinate regression [1, 8] or [8]
+  // Case 2: Direct coordinate regression [1, 8] or [1, 4, 2]
   if (raw.length >= 8) {
     const pts: Point2D[] = [];
+    // Detect if coordinates are in pixel space (> 1.5) vs normalized [0..1]
+    let maxCoord = 0;
+    for (let i = 0; i < 8; i++) maxCoord = Math.max(maxCoord, Math.abs(raw[i]));
+    const normDiv = maxCoord > 1.5 ? inputSize : 1;
+
     for (let i = 0; i < 4; i++) {
       pts.push({
-        x: Math.max(0, Math.min(1, raw[i * 2])),
-        y: Math.max(0, Math.min(1, raw[i * 2 + 1])),
+        x: Math.max(0.005, Math.min(0.995, raw[i * 2] / normDiv)),
+        y: Math.max(0.005, Math.min(0.995, raw[i * 2 + 1] / normDiv)),
       });
     }
     const ordered = orderQuadCorners(pts);
-    const valid = isValidConvexQuad(ordered, 0.04);
+    const valid = isValidConvexQuad(ordered, 0.02);
     return {
       quad: valid ? ordered : getDefaultQuad(),
       confidence: valid ? 0.85 : 0,
       detected: valid,
+      debug: `pts[${dims.join('x')}] valid=${valid}`,
     };
   }
 
-  return { quad: getDefaultQuad(), confidence: 0, detected: false };
+  return {
+    quad: getDefaultQuad(),
+    confidence: 0,
+    detected: false,
+    debug: `unknown shape [${dims.join('x')}]`,
+  };
 }
 
 /**
- * Lightweight pure-TS edge + bright-card quadrilateral detector used as fallback
- * when docaligner.onnx is not bundled yet.
+ * Fallback bright-border quad detector when ONNX model is unavailable.
  */
 function detectFallback(
   rgba: Uint8ClampedArray,
   srcW: number,
   srcH: number
-): { quad: Quad; confidence: number; detected: boolean } {
-  // Downsample to max 160px for fast gradient + border scan
+): { quad: Quad; confidence: number; detected: boolean; debug: string } {
   const scale = Math.min(1, 160 / Math.max(srcW, srcH));
   const w = Math.max(16, Math.round(srcW * scale));
   const h = Math.max(16, Math.round(srcH * scale));
@@ -240,13 +290,16 @@ function detectFallback(
     }
   }
 
-  // Compute Sobel gradient magnitude
   const edgePts: Point2D[] = [];
   let maxGrad = 0;
   const grads = new Float32Array(w * h);
 
-  for (let y = 2; y < h - 2; y++) {
-    for (let x = 2; x < w - 2; x++) {
+  // Focus away from extreme 4% image borders to avoid frame edge noise
+  const marginX = Math.max(3, Math.round(w * 0.04));
+  const marginY = Math.max(3, Math.round(h * 0.04));
+
+  for (let y = marginY; y < h - marginY; y++) {
+    for (let x = marginX; x < w - marginX; x++) {
       const gx =
         -gray[(y - 1) * w + (x - 1)] +
         gray[(y - 1) * w + (x + 1)] -
@@ -267,20 +320,19 @@ function detectFallback(
     }
   }
 
-  const threshold = Math.max(55, maxGrad * 0.28);
-  for (let y = 3; y < h - 3; y++) {
-    for (let x = 3; x < w - 3; x++) {
+  const threshold = Math.max(60, maxGrad * 0.32);
+  for (let y = marginY; y < h - marginY; y++) {
+    for (let x = marginX; x < w - marginX; x++) {
       if (grads[y * w + x] >= threshold) {
         edgePts.push({ x: x / w, y: y / h });
       }
     }
   }
 
-  if (edgePts.length < 40) {
-    return { quad: getDefaultQuad(), confidence: 0, detected: false };
+  if (edgePts.length < 30) {
+    return { quad: getDefaultQuad(), confidence: 0, detected: false, debug: 'fallback: low edges' };
   }
 
-  // Estimate extremal 4 corners (min x+y, min y-x, max x+y, max y-x)
   let tl = edgePts[0];
   let tr = edgePts[0];
   let br = edgePts[0];
@@ -294,12 +346,40 @@ function detectFallback(
   }
 
   const quad = orderQuadCorners([tl, tr, br, bl]);
-  const valid = isValidConvexQuad(quad, 0.08);
+  const valid = isValidConvexQuad(quad, 0.06);
   return {
     quad: valid ? quad : getDefaultQuad(),
     confidence: valid ? 0.65 : 0,
     detected: valid,
+    debug: `fallback: edges=${edgePts.length}`,
   };
+}
+
+async function runOnnxWithAutoSize(
+  rgba: Uint8ClampedArray,
+  srcW: number,
+  srcH: number
+): Promise<ort.Tensor> {
+  if (!session) throw new Error('No ONNX session');
+  try {
+    const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
+    const results = await session.run({ [session.inputNames[0]]: tensor });
+    return results[session.outputNames[0]];
+  } catch (err) {
+    // Auto-adapt if model expects a different square size (e.g. 512 or 128)
+    const msg = err instanceof Error ? err.message : String(err);
+    const match = msg.match(/Expected:\s*(\d+)/i);
+    if (match) {
+      const expected = parseInt(match[1], 10);
+      if (expected >= 64 && expected <= 1024 && expected !== inputSize) {
+        inputSize = expected;
+        const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
+        const results = await session.run({ [session.inputNames[0]]: tensor });
+        return results[session.outputNames[0]];
+      }
+    }
+    throw err;
+  }
 }
 
 async function handleDetect(msg: DetectMessage) {
@@ -308,13 +388,8 @@ async function handleDetect(msg: DetectMessage) {
 
   try {
     if (engineMode === 'onnx' && session) {
-      const tensor = preprocessRGBA(rgba, msg.width, msg.height, inputSize);
-      const feeds: Record<string, ort.Tensor> = {
-        [session.inputNames[0]]: tensor,
-      };
-      const results = await session.run(feeds);
-      const firstOutput = results[session.outputNames[0]];
-      const decoded = decodeOnnxOutput(firstOutput);
+      const output = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
+      const decoded = decodeOnnxOutput(output);
       post({
         type: 'detect-result',
         id: msg.id,
@@ -323,6 +398,7 @@ async function handleDetect(msg: DetectMessage) {
         detected: decoded.detected,
         engine: 'onnx',
         inferenceMs: Math.round(performance.now() - t0),
+        debug: decoded.debug,
       });
       return;
     }
@@ -336,8 +412,9 @@ async function handleDetect(msg: DetectMessage) {
       detected: fallback.detected,
       engine: 'fallback',
       inferenceMs: Math.round(performance.now() - t0),
+      debug: fallback.debug,
     });
-  } catch {
+  } catch (err) {
     post({
       type: 'detect-result',
       id: msg.id,
@@ -346,6 +423,7 @@ async function handleDetect(msg: DetectMessage) {
       detected: false,
       engine: engineMode,
       inferenceMs: Math.round(performance.now() - t0),
+      debug: `err: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
 }
