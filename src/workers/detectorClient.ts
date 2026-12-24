@@ -66,7 +66,8 @@ class ChekiDetectorClient {
    */
   public async detectFromSource(
     source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | ImageBitmap,
-    maxDim = 320
+    maxDim = 320,
+    digitalZoom = 1
   ): Promise<DetectionResult> {
     await this.init();
     if (!this.worker) {
@@ -86,9 +87,15 @@ class ChekiDetectorClient {
           ? source.naturalHeight
           : source.height;
 
-    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
-    const w = Math.max(16, Math.round(srcW * scale));
-    const h = Math.max(16, Math.round(srcH * scale));
+    const z = Math.max(1, digitalZoom);
+    const cropW = srcW / z;
+    const cropH = srcH / z;
+    const sx = (srcW - cropW) * 0.5;
+    const sy = (srcH - cropH) * 0.5;
+
+    const scale = Math.min(1, maxDim / Math.max(cropW, cropH));
+    const w = Math.max(16, Math.round(cropW * scale));
+    const h = Math.max(16, Math.round(cropH * scale));
 
     if (!this.scratchCanvas) {
       this.scratchCanvas = document.createElement('canvas');
@@ -98,7 +105,7 @@ class ChekiDetectorClient {
     const ctx = this.scratchCanvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('Failed to get 2D context');
 
-    ctx.drawImage(source, 0, 0, w, h);
+    ctx.drawImage(source, sx, sy, cropW, cropH, 0, 0, w, h);
     const imgData = ctx.getImageData(0, 0, w, h);
     const buffer = imgData.data.buffer;
 

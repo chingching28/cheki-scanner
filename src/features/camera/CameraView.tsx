@@ -37,6 +37,10 @@ export const CameraView: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [debugText, setDebugText] = useState<string>('');
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [zoom, setZoom] = useState<number>(1);
+  const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2]);
+  const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
+  const [digitalZoom, setDigitalZoom] = useState<number>(1);
 
   const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
   const { t, locale, cycleLocale } = useT();
@@ -54,12 +58,18 @@ export const CameraView: React.FC = () => {
       const video = videoRef.current;
       if (!video || !video.videoWidth || !video.videoHeight) return;
 
+      const z = Math.max(1, digitalZoom);
+      const cropW = video.videoWidth / z;
+      const cropH = video.videoHeight / z;
+      const sx = (video.videoWidth - cropW) * 0.5;
+      const sy = (video.videoHeight - cropH) * 0.5;
+
       const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      canvas.width = Math.round(cropW);
+      canvas.height = Math.round(cropH);
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.drawImage(video, 0, 0);
+      ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
       let quad = detectedQuad ?? null;
       if (!quad) {
@@ -95,7 +105,29 @@ export const CameraView: React.FC = () => {
       resetStabilizer();
       setScreen('corners');
     },
-    [addItem, resetStabilizer, setScreen]
+    [addItem, digitalZoom, resetStabilizer, setScreen]
+  );
+
+  const handleSelectZoom = useCallback(
+    async (targetZoom: number) => {
+      setZoom(targetZoom);
+      resetStabilizer();
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (track && hwZoomRange) {
+        const clamped = Math.max(hwZoomRange.min, Math.min(hwZoomRange.max, targetZoom));
+        try {
+          await track.applyConstraints({
+            advanced: [{ zoom: clamped } as MediaTrackConstraintSet],
+          });
+          setDigitalZoom(1);
+          return;
+        } catch {
+          // Fallback to digital zoom if hardware constraint rejected
+        }
+      }
+      setDigitalZoom(targetZoom);
+    },
+    [hwZoomRange, resetStabilizer]
   );
 
   // Initialize rear camera
@@ -121,6 +153,19 @@ export const CameraView: React.FC = () => {
           return;
         }
         streamRef.current = stream;
+        const track = stream.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() as
+          | (MediaTrackCapabilities & { zoom?: { min: number; max: number; step?: number } })
+          | undefined;
+        if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
+          setHwZoomRange({ min: caps.zoom.min, max: caps.zoom.max });
+          const presets = [1, 1.5, 2];
+          if (caps.zoom.max >= 3) presets.push(3);
+          setZoomPresets(presets.filter((p) => p <= caps.zoom!.max || p === 1));
+        } else {
+          setHwZoomRange(null);
+          setZoomPresets([1, 1.5, 2, 3]);
+        }
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
@@ -163,7 +208,7 @@ export const CameraView: React.FC = () => {
             ? prev
             : { w: video.videoWidth, h: video.videoHeight }
         );
-        const res = await detectorClient.detectFromSource(video, 256);
+        const res = await detectorClient.detectFromSource(video, 256, digitalZoom);
         setDebugText(`${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`);
         const stab = updateStabilizer(res.detected, res.quad);
         setLiveQuad(stab.smoothedQuad);
@@ -177,7 +222,7 @@ export const CameraView: React.FC = () => {
     }, 150);
 
     return () => window.clearInterval(timer);
-  }, [engineReady, cameraError, autoCapture, updateStabilizer, captureVideoFrame]);
+  }, [engineReady, cameraError, autoCapture, digitalZoom, updateStabilizer, captureVideoFrame]);
 
   // Multi-file album import
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -294,7 +339,7 @@ export const CameraView: React.FC = () => {
           <>
             <div className="relative flex h-full w-full items-center justify-center">
               <div
-                className="relative max-h-full max-w-full"
+                className="relative max-h-full max-w-full overflow-hidden"
                 style={
                   videoAspect.w && videoAspect.h
                     ? { aspectRatio: `${videoAspect.w} / ${videoAspect.h}`, width: '100%' }
@@ -305,7 +350,12 @@ export const CameraView: React.FC = () => {
                   ref={videoRef}
                   playsInline
                   muted
-                  className="h-full w-full object-contain"
+                  style={
+                    digitalZoom > 1
+                      ? { transform: `scale(${digitalZoom})`, transformOrigin: 'center center' }
+                      : undefined
+                  }
+                  className="h-full w-full object-contain transition-transform duration-150"
                 />
 
                 {/* Live AI Quad Overlay — aligned 1:1 with video frame */}
@@ -341,16 +391,33 @@ export const CameraView: React.FC = () => {
               </div>
             </div>
 
-            {/* Stability & Diagnostic hint pill */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-1.5 px-4">
-              <div className="rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
+            {/* Zoom Selector + Stability & Diagnostic hint pill */}
+            <div className="absolute inset-x-0 bottom-4 z-10 flex flex-col items-center gap-2 px-4">
+              <div className="flex items-center gap-1 rounded-full bg-slate-950/75 p-1 backdrop-blur-md border border-white/15">
+                {zoomPresets.map((zVal) => (
+                  <button
+                    key={zVal}
+                    type="button"
+                    onClick={() => void handleSelectZoom(zVal)}
+                    className={`min-w-9 rounded-full px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                      zoom === zVal
+                        ? 'bg-pink-500 text-white shadow'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {zVal}×
+                  </button>
+                ))}
+              </div>
+
+              <div className="pointer-events-none rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
                 {liveQuad
                   ? stability > 0.35 && autoCapture
                     ? t.hintStabilizing(Math.round(stability * 100))
                     : t.hintDetected
                   : t.hintAlignCenter}
               </div>
-              <div className="max-w-full truncate rounded-full bg-black/60 px-3 py-0.5 font-mono text-[10px] text-slate-400">
+              <div className="pointer-events-none max-w-full truncate rounded-full bg-black/60 px-3 py-0.5 font-mono text-[10px] text-slate-400">
                 {debugText || engineMessage}
               </div>
             </div>
