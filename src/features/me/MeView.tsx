@@ -10,13 +10,16 @@ import {
   Palette,
   ShieldCheck,
   Smile,
+  Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
 import { StorageInfo, chekiRepository } from '../../db/chekiRepository';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
+import { useScanStore } from '../../store/scanQueueStore';
 import { MascotMode, THEME_OPTIONS, useSettingsStore } from '../../store/settingsStore';
 import { triggerDownload } from '../export/exportImage';
 
@@ -30,11 +33,13 @@ export const MeView: React.FC = () => {
   const setTheme = useSettingsStore((s) => s.setTheme);
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
+  const clearQueue = useScanStore((s) => s.clearQueue);
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
@@ -79,6 +84,20 @@ export const MeView: React.FC = () => {
     } finally {
       setBackupBusy(false);
       e.target.value = '';
+    }
+  };
+
+  const handleClearStorage = async () => {
+    setBackupBusy(true);
+    setBackupMsg(null);
+    try {
+      await chekiRepository.clearAllLocalData();
+      clearQueue();
+      await loadInfo();
+      setBackupMsg(t.storageCleared);
+      setConfirmClearOpen(false);
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -164,6 +183,16 @@ export const MeView: React.FC = () => {
                 <span>{t.btnImportZip}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={() => setConfirmClearOpen(true)}
+              className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#f2a6b6] bg-transparent px-3 text-xs font-black text-[#d6456b] transition hover:bg-[#fff0f4] active:scale-[0.99] disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>{t.btnClearStorage}</span>
+            </button>
 
             {backupMsg && (
               <p className="text-center text-xs font-black text-[#159a7c]">{backupMsg}</p>
@@ -357,6 +386,53 @@ export const MeView: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {confirmClearOpen && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[#d6456b]">
+                {t.clearStorageTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <p className="text-xs font-semibold leading-relaxed text-[var(--muted)]">
+                {t.clearStorageDesc}
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={() => setConfirmClearOpen(false)}
+                  className="btn ghost sm"
+                >
+                  {t.btnCancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={() => void handleClearStorage()}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-[#b92d52] bg-[#e2446d] px-4 text-sm font-black text-white shadow-[0_3px_0_#b92d52] active:translate-y-0.5 disabled:opacity-50"
+                >
+                  {backupBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  <span>{t.btnConfirmClearStorage}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <TabBar active="me" />
     </div>

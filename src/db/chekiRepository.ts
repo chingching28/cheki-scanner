@@ -156,6 +156,30 @@ export const chekiRepository = {
     return chekiDb.chekis.count();
   },
 
+  async clearAllLocalData(): Promise<void> {
+    await chekiDb.transaction(
+      'rw',
+      [
+        chekiDb.chekis,
+        chekiDb.thumbs,
+        chekiDb.images,
+        chekiDb.queueDrafts,
+        chekiDb.events,
+        chekiDb.tickets,
+      ],
+      async () => {
+        await Promise.all([
+          chekiDb.chekis.clear(),
+          chekiDb.thumbs.clear(),
+          chekiDb.images.clear(),
+          chekiDb.queueDrafts.clear(),
+          chekiDb.events.clear(),
+          chekiDb.tickets.clear(),
+        ]);
+      },
+    );
+  },
+
   async getStorageInfo(): Promise<StorageInfo> {
     let usedBytes = 0;
     let quotaBytes = 0;

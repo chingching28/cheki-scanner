@@ -252,6 +252,11 @@ export interface TranslationDict {
   btnExportZip: string;
   btnImportZip: string;
   backupImported: (n: number) => string;
+  btnClearStorage: string;
+  clearStorageTitle: string;
+  clearStorageDesc: string;
+  btnConfirmClearStorage: string;
+  storageCleared: string;
   settingsSection: string;
   settingLanguage: string;
   settingTheme: string;
@@ -498,6 +503,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnExportZip: 'ZIP 匯出完整備份',
     btnImportZip: 'ZIP 還原備份',
     backupImported: (n) => `成功還原 ${n} 張拍立得 ♡`,
+    btnClearStorage: '清除本機空間',
+    clearStorageTitle: '確定要清除本機空間？',
+    clearStorageDesc:
+      '將會永久刪除呢部機內所有收藏拍立得、未儲存掃描暫存、活動月曆同特典券記錄，而且無法復原。建議先匯出 ZIP 備份。',
+    btnConfirmClearStorage: '確定全部清除',
+    storageCleared: '已清除所有本機資料 ✓',
     settingsSection: '偏好設定',
     settingLanguage: '語言',
     settingTheme: '應援主題色',
@@ -751,6 +762,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnExportZip: 'ZIP バックアップ書き出し',
     btnImportZip: 'ZIP から復元',
     backupImported: (n) => `${n} 枚のチェキを復元しました ♡`,
+    btnClearStorage: 'ローカル容量を消去',
+    clearStorageTitle: 'ローカルデータをすべて消去しますか？',
+    clearStorageDesc:
+      '保存済みのチェキ、未保存のスキャン一時データ、イベント予定、特典券ウォレットがすべて完全に削除されます。先に ZIP バックアップをおすすめします。',
+    btnConfirmClearStorage: 'すべて消去する',
+    storageCleared: 'ローカルデータをすべて消去しました ✓',
     settingsSection: '設定',
     settingLanguage: '言語',
     settingTheme: '推しカラー（テーマ）',
@@ -1004,6 +1021,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnExportZip: 'Export Full ZIP Backup',
     btnImportZip: 'Restore from ZIP',
     backupImported: (n) => `Restored ${n} Chekis ♡`,
+    btnClearStorage: 'Clear Local Storage',
+    clearStorageTitle: 'Clear all local data?',
+    clearStorageDesc:
+      'This permanently deletes all saved Chekis, unsaved scan drafts, calendar events, and ticket wallet records on this device. Export a ZIP backup first if needed.',
+    btnConfirmClearStorage: 'Delete Everything',
+    storageCleared: 'All local data cleared ✓',
     settingsSection: 'Preferences',
     settingLanguage: 'Language',
     settingTheme: 'Oshi Theme Color',
