@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
+  ChevronLeft,
   Download,
   Frame,
   Image as ImageIcon,
-  RotateCcw,
-  Sparkles,
   Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
 import {
@@ -65,11 +64,11 @@ export const EnhancePanel: React.FC = () => {
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const [activeSlider, setActiveSlider] = useState<SliderConfig['key']>('exposure');
+  const [activePreset, setActivePreset] = useState<'natural' | 'clear' | 'warm' | null>('natural');
   const [imageLoaded, setImageLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Initialize WebGL2 renderer and load source image
   useEffect(() => {
     if (!item || !canvasRef.current) return;
     let cancelled = false;
@@ -95,18 +94,10 @@ export const EnhancePanel: React.FC = () => {
     };
   }, [item?.id, item?.sourceUrl]);
 
-  // Re-render 60fps preview whenever enhance params, format, cropMode, or quad change
   useEffect(() => {
     if (!imageLoaded || !item || !rendererRef.current) return;
-    // Preview at 0.5x resolution (~540x860) for instant mobile responsiveness
     rendererRef.current.render(item.quad, item.formatId, item.cropMode, item.enhance, 0.5);
-  }, [
-    imageLoaded,
-    item?.quad,
-    item?.formatId,
-    item?.cropMode,
-    item?.enhance,
-  ]);
+  }, [imageLoaded, item?.quad, item?.formatId, item?.cropMode, item?.enhance]);
 
   if (!item) return null;
 
@@ -153,29 +144,28 @@ export const EnhancePanel: React.FC = () => {
   const currentValue = item.enhance[activeConfig.key];
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-950">
+    <div className="flex h-full w-full flex-col">
       {/* Header */}
-      <div className="safe-top flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <button
-          type="button"
-          onClick={() => setScreen('corners')}
-          className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
-        >
-          <ArrowLeft className="h-4 w-4" />
+      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
+        <button type="button" onClick={() => setScreen('corners')} className="back">
+          <ChevronLeft className="h-4 w-4" />
           <span>{t.btnAdjustCorners}</span>
         </button>
 
-        <span className="text-sm font-semibold text-white">{t.titleEnhance}</span>
+        <span className="round text-[16px] font-black text-[var(--ink)]">
+          {t.titleEnhance}
+        </span>
 
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            setActivePreset('natural');
             updateActiveEnhance({
               ...DEFAULT_ENHANCE_PARAMS,
               wbGains: item.enhance.wbGains,
-            })
-          }
-          className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 border border-white/10"
+            });
+          }}
+          className="chip min-h-[36px] px-3 py-1 text-xs"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>{t.btnReset}</span>
@@ -183,202 +173,212 @@ export const EnhancePanel: React.FC = () => {
       </div>
 
       {/* Live WebGL2 Preview */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden p-5">
-        <canvas
-          ref={canvasRef}
-          className="max-h-full max-w-full rounded-md shadow-2xl shadow-black/70 ring-1 ring-white/15"
-        />
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4">
+        <div className="flex max-h-full max-w-full items-center justify-center rounded-[22px] border-4 border-white bg-white p-1.5 shadow-[0_12px_28px_rgba(70,48,58,0.16)]">
+          <canvas
+            ref={canvasRef}
+            className="max-h-[42vh] max-w-full rounded-[14px] object-contain"
+          />
+        </div>
 
         {toast && (
-          <div className="absolute bottom-4 rounded-full bg-emerald-500/90 px-4 py-1.5 text-xs font-semibold text-white shadow-lg">
+          <div className="absolute bottom-3 rounded-full border-2 border-white bg-[var(--ink)] px-4 py-1.5 text-xs font-black text-white shadow-lg">
             {toast}
           </div>
         )}
       </div>
 
-      {/* Controls Sheet */}
-      <div className="safe-bottom space-y-3 bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
-        {/* Quick Toggles: Full Card vs Photo Only + Auto White-Border WB + Format */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex rounded-full bg-slate-800 p-0.5">
-            <button
-              type="button"
-              onClick={() => updateActiveCropMode('full')}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
-                item.cropMode === 'full'
-                  ? 'bg-white text-slate-950'
-                  : 'text-slate-300'
-              }`}
-            >
-              <Frame className="h-3.5 w-3.5" />
-              <span>{t.cropFullCard}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => updateActiveCropMode('photo')}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
-                item.cropMode === 'photo'
-                  ? 'bg-white text-slate-950'
-                  : 'text-slate-300'
-              }`}
-            >
-              <ImageIcon className="h-3.5 w-3.5" />
-              <span>{t.cropPhotoOnly}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              updateActiveEnhance({ autoWhiteBalance: !item.enhance.autoWhiteBalance })
-            }
-            className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium border transition ${
-              item.enhance.autoWhiteBalance
-                ? 'bg-pink-500/20 text-pink-200 border-pink-400/40'
-                : 'bg-slate-800 text-slate-300 border-white/10'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>{item.enhance.autoWhiteBalance ? t.autoWbOn : t.autoWbOff}</span>
-          </button>
-        </div>
-
-        {/* One-Tap Cheki Style Presets */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                updateActiveEnhance({
-                  autoWhiteBalance: true,
-                  exposure: 0.06,
-                  contrast: 0.08,
-                  warmth: 0,
-                  saturation: 0.06,
-                  shadowLift: 0.14,
-                  sharpen: 0.25,
-                })
-              }
-              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 active:scale-95 transition"
-            >
-              {t.presetNatural}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                updateActiveEnhance({
-                  autoWhiteBalance: true,
-                  exposure: 0.16,
-                  contrast: 0.12,
-                  warmth: -0.06,
-                  saturation: 0.12,
-                  shadowLift: 0.22,
-                  sharpen: 0.35,
-                })
-              }
-              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-slate-700 active:scale-95 transition"
-            >
-              {t.presetClear}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                updateActiveEnhance({
-                  autoWhiteBalance: false,
-                  exposure: 0.05,
-                  contrast: 0.14,
-                  warmth: 0.22,
-                  saturation: -0.05,
-                  shadowLift: 0.1,
-                  sharpen: 0.18,
-                })
-              }
-              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-slate-700 active:scale-95 transition"
-            >
-              {t.presetWarm}
-            </button>
-          </div>
-
-          <div className="flex gap-1">
-            {INSTAX_FORMAT_LIST.map((spec) => (
+      {/* Pastel Controls Sheet */}
+      <div className="safe-bottom scroll-area max-h-[50vh] overflow-y-auto border-t-2 border-dashed border-[var(--line)] bg-white px-4 pt-3 pb-3">
+        <div className="mx-auto max-w-md space-y-2.5">
+          {/* Keep Border vs Photo Only + Auto WB */}
+          <div className="flex items-center gap-2">
+            <div className="seg flex-1">
               <button
-                key={spec.id}
                 type="button"
-                onClick={() => updateActiveFormat(spec.id)}
-                className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
-                  item.formatId === spec.id
-                    ? 'bg-sky-500 text-white'
-                    : 'bg-slate-800 text-slate-400'
+                onClick={() => updateActiveCropMode('full')}
+                className={item.cropMode === 'full' ? 'on' : ''}
+              >
+                <Frame className="h-3.5 w-3.5" />
+                <span>{t.cropFullCard}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateActiveCropMode('photo')}
+                className={item.cropMode === 'photo' ? 'on' : ''}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>{t.cropPhotoOnly}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* White-Border Auto WB Switch */}
+          <div className="card flex items-center justify-between gap-3 py-2.5">
+            <div className="min-w-0">
+              <b className="block text-[13px] font-black text-[var(--ink)]">
+                {t.autoWbTitle}
+              </b>
+              <span className="block text-[11px] font-semibold text-[var(--muted)]">
+                {t.autoWbDesc}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={item.enhance.autoWhiteBalance}
+              aria-label={t.autoWbTitle}
+              onClick={() =>
+                updateActiveEnhance({ autoWhiteBalance: !item.enhance.autoWhiteBalance })
+              }
+              className="switch"
+            />
+          </div>
+
+          {/* Presets + Format */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePreset('natural');
+                  updateActiveEnhance({
+                    autoWhiteBalance: true,
+                    exposure: 0.06,
+                    contrast: 0.08,
+                    warmth: 0,
+                    saturation: 0.06,
+                    shadowLift: 0.14,
+                    sharpen: 0.25,
+                  });
+                }}
+                className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
+                  activePreset === 'natural' ? 'on' : ''
                 }`}
               >
-                {spec.shortLabel}
+                {t.presetNatural}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePreset('clear');
+                  updateActiveEnhance({
+                    autoWhiteBalance: true,
+                    exposure: 0.16,
+                    contrast: 0.12,
+                    warmth: -0.06,
+                    saturation: 0.12,
+                    shadowLift: 0.22,
+                    sharpen: 0.35,
+                  });
+                }}
+                className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
+                  activePreset === 'clear' ? 'on' : ''
+                }`}
+              >
+                {t.presetClear}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePreset('warm');
+                  updateActiveEnhance({
+                    autoWhiteBalance: false,
+                    exposure: 0.05,
+                    contrast: 0.14,
+                    warmth: 0.22,
+                    saturation: -0.05,
+                    shadowLift: 0.1,
+                    sharpen: 0.18,
+                  });
+                }}
+                className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
+                  activePreset === 'warm' ? 'on' : ''
+                }`}
+              >
+                {t.presetWarm}
+              </button>
+            </div>
+
+            <div className="flex gap-1">
+              {INSTAX_FORMAT_LIST.map((spec) => (
+                <button
+                  key={spec.id}
+                  type="button"
+                  onClick={() => updateActiveFormat(spec.id)}
+                  className={`chip min-h-[32px] px-2.5 py-0.5 text-[11px] ${
+                    item.formatId === spec.id ? 'on' : ''
+                  }`}
+                >
+                  {spec.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 6 Sliders Selector + Active Range */}
+          <div className="chips scroll">
+            {SLIDERS.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setActiveSlider(s.key)}
+                className={`chip min-h-[34px] px-3 py-1 text-xs ${
+                  activeSlider === s.key ? 'on' : ''
+                }`}
+              >
+                {t[s.labelKey]}
               </button>
             ))}
           </div>
-        </div>
 
-        {/* Slider Selector Pills */}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          {SLIDERS.map((s) => (
+          <div className="flex items-center gap-3 px-1">
+            <span className="w-12 text-xs font-black text-[var(--muted)]">
+              {t[activeConfig.labelKey]}
+            </span>
+            <input
+              type="range"
+              min={activeConfig.min}
+              max={activeConfig.max}
+              step={0.02}
+              value={currentValue}
+              onChange={(e) => {
+                setActivePreset(null);
+                updateActiveEnhance({ [activeConfig.key]: parseFloat(e.target.value) });
+              }}
+              className="h-2 flex-1 accent-[var(--pink-deep)]"
+            />
+            <span className="w-10 text-right font-mono text-xs font-black text-[var(--pink-deep)]">
+              {Math.round(currentValue * 100)}
+            </span>
+          </div>
+
+          {/* Actions */}
+          <div className="grid grid-cols-[auto_1fr] gap-2.5 pt-1">
             <button
-              key={s.key}
               type="button"
-              onClick={() => setActiveSlider(s.key)}
-              className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium transition ${
-                activeSlider === s.key
-                  ? 'bg-pink-500 text-white'
-                  : 'bg-slate-800 text-slate-300'
-              }`}
+              disabled={saving}
+              onClick={handleInstantExport}
+              className="btn ghost sm w-auto px-4"
             >
-              {t[s.labelKey]}
+              <Download className="h-4 w-4" />
+              <span>{t.btnSaveNow}</span>
             </button>
-          ))}
-        </div>
 
-        {/* Active Slider Input */}
-        <div className="flex items-center gap-3">
-          <span className="w-16 truncate text-xs text-slate-400">{t[activeConfig.labelKey]}</span>
-          <input
-            type="range"
-            min={activeConfig.min}
-            max={activeConfig.max}
-            step={0.02}
-            value={currentValue}
-            onChange={(e) =>
-              updateActiveEnhance({ [activeConfig.key]: parseFloat(e.target.value) })
-            }
-            className="h-1.5 flex-1 accent-pink-500"
-          />
-          <span className="w-10 text-right font-mono text-xs text-slate-300">
-            {Math.round(currentValue * 100)}
-          </span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleInstantExport}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-100 active:scale-95 transition disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            <span>{t.btnSaveNow}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSaveToQueue}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition disabled:opacity-50"
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="h-4 w-4" />
-            )}
-            <span>{t.btnDoneAddToQueue}</span>
-          </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSaveToQueue}
+              className="btn sm"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              <span>{t.btnDoneAddToQueue}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

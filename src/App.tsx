@@ -1,26 +1,47 @@
 import React, { useEffect } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { CameraView } from './features/camera/CameraView';
+import { ScanEntryView } from './features/camera/ScanEntryView';
 import { CornerOverlay } from './features/editor/CornerOverlay';
 import { EnhancePanel } from './features/editor/EnhancePanel';
+import { EventsWalletView } from './features/events/EventsWalletView';
 import { QueueView } from './features/export/QueueView';
 import { GalleryView } from './features/gallery/GalleryView';
+import { MeView } from './features/me/MeView';
+import { OnboardingView } from './features/onboarding/OnboardingView';
 import { StatsView } from './features/stats/StatsView';
 import { useScanStore } from './store/scanQueueStore';
+import { applyMascotModeClass, useSettingsStore } from './store/settingsStore';
 import { detectorClient } from './workers/detectorClient';
 
 export const App: React.FC = () => {
   const screen = useScanStore((s) => s.screen);
+  const setScreen = useScanStore((s) => s.setScreen);
   const setEngineStatus = useScanStore((s) => s.setEngineStatus);
   const setOfflineReady = useScanStore((s) => s.setOfflineReady);
+  const hydrateQueue = useScanStore((s) => s.hydrateQueue);
+
+  const onboarded = useSettingsStore((s) => s.onboarded);
+  const mascotMode = useSettingsStore((s) => s.mascotMode);
 
   useEffect(() => {
-    // 1. Initialize ONNX Runtime Web Worker (with automatic fallback)
+    // Apply persisted mascot visibility mode
+    applyMascotModeClass(mascotMode);
+
+    // Show onboarding once for brand-new users
+    if (!onboarded) {
+      setScreen('onboarding');
+    }
+
+    // Restore persisted unsaved scanned queue drafts from IndexedDB
+    void hydrateQueue();
+
+    // Initialize ONNX Runtime Web Worker (with automatic fallback)
     void detectorClient.init().then((res) => {
       setEngineStatus(res.ready, res.engine, res.message || '');
     });
 
-    // 2. Register PWA Service Worker for 100% offline usage & auto-reload on update
+    // Register PWA Service Worker for 100% offline usage & auto-reload on update
     registerSW({
       immediate: true,
       onOfflineReady() {
@@ -38,16 +59,20 @@ export const App: React.FC = () => {
     return () => {
       navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange);
     };
-  }, [setEngineStatus, setOfflineReady]);
+  }, [hydrateQueue, mascotMode, onboarded, setEngineStatus, setOfflineReady, setScreen]);
 
   return (
-    <main className="h-full w-full overflow-hidden bg-slate-950 text-slate-50">
+    <main className="app-bg h-full w-full overflow-hidden text-[var(--ink)]">
+      {screen === 'onboarding' && <OnboardingView />}
+      {screen === 'gallery' && <GalleryView />}
+      {screen === 'events' && <EventsWalletView />}
+      {screen === 'scan' && <ScanEntryView />}
       {screen === 'camera' && <CameraView />}
       {screen === 'corners' && <CornerOverlay />}
       {screen === 'enhance' && <EnhancePanel />}
       {screen === 'queue' && <QueueView />}
-      {screen === 'gallery' && <GalleryView />}
-      {screen === 'stats' && <StatsView />}
+      {screen === 'memories' && <StatsView />}
+      {screen === 'me' && <MeView />}
     </main>
   );
 };

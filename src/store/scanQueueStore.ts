@@ -1,15 +1,27 @@
 import { create } from 'zustand';
 import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
+import { chekiDb } from '../db/chekiDb';
 import { Quad, getDefaultQuad } from '../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, EnhanceParams } from '../engine/webglRenderer';
 import type { DetectorEngineMode } from '../workers/detector.worker';
 
-export type AppScreen = 'camera' | 'corners' | 'enhance' | 'queue' | 'gallery' | 'stats';
+export type AppScreen =
+  | 'onboarding'
+  | 'gallery'
+  | 'events'
+  | 'scan'
+  | 'camera'
+  | 'corners'
+  | 'enhance'
+  | 'queue'
+  | 'memories'
+  | 'me';
 
 export interface ScannedItem {
   id: string;
   createdAt: number;
   sourceUrl: string;
+  sourceBlob?: Blob;
   sourceWidth: number;
   sourceHeight: number;
   quad: Quad;
@@ -17,7 +29,6 @@ export interface ScannedItem {
   cropMode: CropMode;
   enhance: EnhanceParams;
   detectDebug?: string;
-  /** Final rendered JPEG blob URL for session queue & batch export */
   outputBlob?: Blob;
   outputUrl?: string;
 }
@@ -28,14 +39,15 @@ interface ScanStoreState {
   engineMode: DetectorEngineMode;
   engineMessage: string;
   offlineReady: boolean;
+  queueHydrated: boolean;
 
-  /** Items currently being processed or completed in this session */
   items: ScannedItem[];
   activeItemId: string | null;
 
   setScreen: (screen: AppScreen) => void;
   setEngineStatus: (ready: boolean, mode: DetectorEngineMode, message: string) => void;
   setOfflineReady: (ready: boolean) => void;
+  hydrateQueue: () => Promise<void>;
 
   addItem: (item: Omit<ScannedItem, 'id' | 'createdAt'>, activate?: boolean) => string;
   selectItem: (id: string, targetScreen?: AppScreen) => void;
@@ -48,12 +60,33 @@ interface ScanStoreState {
   clearQueue: () => void;
 }
 
+function persistDraft(item: ScannedItem) {
+  if (!item.sourceBlob) return;
+  void chekiDb.queueDrafts
+    .put({
+      id: item.id,
+      createdAt: item.createdAt,
+      sourceWidth: item.sourceWidth,
+      sourceHeight: item.sourceHeight,
+      formatId: item.formatId,
+      cropMode: item.cropMode,
+      quadJson: JSON.stringify(item.quad),
+      enhanceJson: JSON.stringify(item.enhance),
+      sourceBlob: item.sourceBlob,
+      outputBlob: item.outputBlob,
+    })
+    .catch(() => {
+      // ignore IndexedDB quota errors on draft
+    });
+}
+
 export const useScanStore = create<ScanStoreState>((set, get) => ({
-  screen: 'camera',
+  screen: 'gallery',
   engineReady: false,
   engineMode: 'fallback',
-  engineMessage: '正在載入偵測引擎...',
+  engineMessage: '',
   offlineReady: false,
+  queueHydrated: false,
 
   items: [],
   activeItemId: null,
@@ -62,6 +95,34 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
   setEngineStatus: (engineReady, engineMode, engineMessage) =>
     set({ engineReady, engineMode, engineMessage }),
   setOfflineReady: (offlineReady) => set({ offlineReady }),
+
+  hydrateQueue: async () => {
+    if (get().queueHydrated) return;
+    try {
+      const rows = await chekiDb.queueDrafts.orderBy('createdAt').toArray();
+      const restored: ScannedItem[] = rows.map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        sourceBlob: r.sourceBlob,
+        sourceUrl: URL.createObjectURL(r.sourceBlob),
+        sourceWidth: r.sourceWidth,
+        sourceHeight: r.sourceHeight,
+        formatId: r.formatId,
+        cropMode: r.cropMode,
+        quad: JSON.parse(r.quadJson) as Quad,
+        enhance: JSON.parse(r.enhanceJson) as EnhanceParams,
+        outputBlob: r.outputBlob,
+        outputUrl: r.outputBlob ? URL.createObjectURL(r.outputBlob) : undefined,
+      }));
+      set((state) => ({
+        queueHydrated: true,
+        items: state.items.length > 0 ? state.items : restored,
+        activeItemId: state.activeItemId ?? restored[0]?.id ?? null,
+      }));
+    } catch {
+      set({ queueHydrated: true });
+    }
+  },
 
   addItem: (partial, activate = true) => {
     const id = `cheki-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -76,6 +137,7 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
       items: [...state.items, newItem],
       activeItemId: activate ? id : state.activeItemId,
     }));
+    persistDraft(newItem);
     return id;
   },
 
@@ -86,57 +148,75 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
     })),
 
   updateActiveQuad: (quad) =>
-    set((state) => ({
-      items: state.items.map((it) =>
-        it.id === state.activeItemId ? { ...it, quad } : it
-      ),
-    })),
+    set((state) => {
+      const items = state.items.map((it) => {
+        if (it.id !== state.activeItemId) return it;
+        const next = { ...it, quad };
+        persistDraft(next);
+        return next;
+      });
+      return { items };
+    }),
 
   updateActiveFormat: (formatId) =>
-    set((state) => ({
-      items: state.items.map((it) =>
-        it.id === state.activeItemId ? { ...it, formatId } : it
-      ),
-    })),
+    set((state) => {
+      const items = state.items.map((it) => {
+        if (it.id !== state.activeItemId) return it;
+        const next = { ...it, formatId };
+        persistDraft(next);
+        return next;
+      });
+      return { items };
+    }),
 
   updateActiveCropMode: (cropMode) =>
-    set((state) => ({
-      items: state.items.map((it) =>
-        it.id === state.activeItemId ? { ...it, cropMode } : it
-      ),
-    })),
+    set((state) => {
+      const items = state.items.map((it) => {
+        if (it.id !== state.activeItemId) return it;
+        const next = { ...it, cropMode };
+        persistDraft(next);
+        return next;
+      });
+      return { items };
+    }),
 
   updateActiveEnhance: (patch) =>
-    set((state) => ({
-      items: state.items.map((it) =>
-        it.id === state.activeItemId
-          ? { ...it, enhance: { ...it.enhance, ...patch } }
-          : it
-      ),
-    })),
+    set((state) => {
+      const items = state.items.map((it) => {
+        if (it.id !== state.activeItemId) return it;
+        const next = { ...it, enhance: { ...it.enhance, ...patch } };
+        persistDraft(next);
+        return next;
+      });
+      return { items };
+    }),
 
   setItemOutput: (id, blob) => {
     const prev = get().items.find((it) => it.id === id);
     if (prev?.outputUrl) URL.revokeObjectURL(prev.outputUrl);
     const outputUrl = URL.createObjectURL(blob);
-    set((state) => ({
-      items: state.items.map((it) =>
-        it.id === id ? { ...it, outputBlob: blob, outputUrl } : it
-      ),
-    }));
+    set((state) => {
+      const items = state.items.map((it) => {
+        if (it.id !== id) return it;
+        const next = { ...it, outputBlob: blob, outputUrl };
+        persistDraft(next);
+        return next;
+      });
+      return { items };
+    });
   },
 
   removeItem: (id) => {
     const items = get().items;
     const target = items.find((it) => it.id === id);
     if (target) {
-      // Only revoke sourceUrl if no other sibling Cheki from the same multi-card photo shares it
       const sharedSource = items.some((it) => it.id !== id && it.sourceUrl === target.sourceUrl);
       if (!sharedSource) {
         URL.revokeObjectURL(target.sourceUrl);
       }
       if (target.outputUrl) URL.revokeObjectURL(target.outputUrl);
     }
+    void chekiDb.queueDrafts.delete(id).catch(() => {});
     set((state) => {
       const remaining = state.items.filter((it) => it.id !== id);
       const nextActive =
@@ -144,7 +224,7 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
       return {
         items: remaining,
         activeItemId: nextActive,
-        screen: remaining.length === 0 ? 'camera' : state.screen,
+        screen: remaining.length === 0 ? 'scan' : state.screen,
       };
     });
   },
@@ -154,6 +234,7 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
       URL.revokeObjectURL(item.sourceUrl);
       if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
     }
-    set({ items: [], activeItemId: null, screen: 'camera' });
+    void chekiDb.queueDrafts.clear().catch(() => {});
+    set({ items: [], activeItemId: null });
   },
 }));

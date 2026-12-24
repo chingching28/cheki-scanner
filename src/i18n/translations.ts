@@ -1,43 +1,140 @@
 export type Locale = 'zh-HK' | 'ja' | 'en';
 
 export const LOCALE_LABELS: Record<Locale, string> = {
-  'zh-HK': '繁中',
+  'zh-HK': '繁體中文',
   ja: '日本語',
-  en: 'EN',
+  en: 'English',
 };
 
 export const LOCALE_ORDER: Locale[] = ['zh-HK', 'ja', 'en'];
 
 export interface TranslationDict {
-  // Camera
-  engineOnnx: string;
-  engineFallback: string;
-  offlineReady: string;
-  autoCaptureOn: string;
-  autoCaptureOff: string;
-  albumModeTitle: string;
-  cameraUnsupported: string;
-  cameraDenied: string;
-  pickFromAlbum: string;
-  hintStabilizing: (pct: number) => string;
-  hintDetected: string;
-  hintAlignCenter: string;
-  btnAlbumImport: string;
-  btnScannedCount: (n: number) => string;
-  ariaCapture: string;
-  batchScanning: (curr: number, total: number, found: number) => string;
-  batchImportMore: string;
+  // 5-Tab Bottom Navigation
+  navCollection: string;
+  navEvents: string;
+  navScan: string;
+  navMemories: string;
+  navMe: string;
 
-  // Color presets
+  // Onboarding
+  obWelcomeBubble: string;
+  obTitle1: string;
+  obDesc1: string;
+  obTitle2: string;
+  obDesc2: string;
+  obNext: string;
+  obStartScan: string;
+  obSkip: string;
+  obPrivacyFooter: string;
+
+  // Scan Entry
+  scanEntryTitle: string;
+  scanEntrySub: string;
+  scanEntryBubble: string;
+  scanOptCameraTitle: string;
+  scanOptCameraDesc: string;
+  scanOptAlbumTitle: string;
+  scanOptAlbumDesc: string;
+  scanRulesTitle: string;
+  scanRule1: string;
+  scanRule2: string;
+  scanRule3: string;
+  scanPrivacyNote: string;
+
+  // Camera (4 states, user-friendly language)
+  camBack: string;
+  camStateLoading: string;
+  camStateSearching: string;
+  camStateLocked: string;
+  camStateError: string;
+  camLoadingTitle: string;
+  camLoadingDesc: string;
+  camBubbleSearching: string;
+  camBubbleLocked: string;
+  camBubbleError: string;
+  camHintDistance: string;
+  camHintAlign: string;
+  camHintSteady: string;
+  camHintLocked: string;
+  camStabilizing: (pct: number) => string;
+  camAutoTitle: string;
+  camAutoDesc: string;
+  camErrTitle: string;
+  camErrDeniedTitle: string;
+  camErrDeniedDesc: string;
+  camErrStep1: string;
+  camErrStep2: string;
+  camErrStep3: string;
+  camErrRetry: string;
+  camErrAlbum: string;
+  camBtnAlbum: string;
+  camBtnAlbumSub: string;
+  camBtnScanned: string;
+  camBtnScannedEmpty: string;
+  camBtnScannedCount: (n: number) => string;
+  camShutterReady: string;
+  camShutterWait: string;
+  offlineBadge: string;
+  batchScanning: (curr: number, total: number, found: number) => string;
+
+  // Corners
+  btnRetake: string;
+  titleAdjustCorners: string;
+  btnRedetect: string;
+  btnRedetecting: string;
+  cornerBubble: string;
+  cornerLabels: [string, string, string, string];
+  cornerSuffix: string;
+  labelFilmFormat: string;
+  btnReset: string;
+  btnUndo: string;
+  btnUseOriginal: string;
+  btnDeskewAndEnhance: string;
+
+  // Enhance
+  btnAdjustCorners: string;
+  titleEnhance: string;
+  enhanceSub: string;
+  cropFullCard: string;
+  cropPhotoOnly: string;
+  autoWbTitle: string;
+  autoWbDesc: string;
+  presetLabel: string;
   presetNatural: string;
   presetClear: string;
   presetWarm: string;
+  labelRatio: string;
+  sliderLabel: string;
+  sliderExposure: string;
+  sliderContrast: string;
+  sliderWarmth: string;
+  sliderSaturation: string;
+  sliderShadow: string;
+  sliderSharpen: string;
+  btnSaveNow: string;
+  btnDoneAddToQueue: string;
+  toastShared: string;
+  toastDownloaded: string;
 
-  // Permanent Album / Gallery
-  navScan: string;
-  navAlbum: string;
+  // Scanned Queue ("已掃清單")
+  btnScanMore: string;
+  batchImportMore: string;
+  titleQueue: (n: number) => string;
+  queueSub: string;
+  btnClear: string;
+  badgePendingDeskew: string;
+  cropFullShort: string;
+  cropPhotoShort: string;
   btnSaveToAlbum: string;
+  btnSaveAll: (n: number) => string;
+  btnRendering: string;
+  iosSaveHint: string;
+  queueEmptyTitle: string;
+  queueEmptyDesc: string;
+
+  // Batch Classify / Save Modal
   saveModalTitle: (n: number) => string;
+  saveModalBubble: string;
   fieldMember: string;
   fieldMemberPlaceholder: string;
   fieldGroup: string;
@@ -47,31 +144,42 @@ export interface TranslationDict {
   fieldDate: string;
   fieldLocation: string;
   fieldLocationPlaceholder: string;
+  fieldStorageLoc: string;
+  fieldStorageLocPlaceholder: string;
+  fieldStatus: string;
+  statusHave: string;
+  statusWant: string;
+  statusDup: string;
   fieldTags: string;
   fieldTagsPlaceholder: string;
   fieldMemo: string;
   fieldMemoPlaceholder: string;
   btnConfirmSaveAlbum: (n: number) => string;
   btnCancel: string;
-  albumTitle: (n: number) => string;
+
+  // Collection / Gallery
+  albumTitle: string;
+  albumSub: (total: number) => string;
+  albumBubble: string;
   albumEmptyTitle: string;
   albumEmptyDesc: string;
+  albumSearchEmptyTitle: string;
+  albumSearchEmptyDesc: string;
   viewGrid: string;
   viewCalendar: string;
   filterAll: string;
   filterFavorites: string;
   searchPlaceholder: string;
-  btnBackup: string;
-  backupTitle: string;
-  storageUsed: (mb: string) => string;
-  storagePersisted: string;
-  storageNotPersisted: string;
-  iosPwaHint: string;
-  btnExportZip: string;
-  btnImportZip: string;
-  backupImported: (n: number) => string;
+  noChekisOnDate: string;
+  hasBackBadge: string;
+
+  // Detail
+  detailBackBtn: string;
   detailFront: string;
   detailBack: string;
+  detailStorageTitle: string;
+  detailStorageEmpty: string;
+  detailMoreFields: string;
   btnAddBack: string;
   btnReplaceBack: string;
   btnExportPhoto: string;
@@ -79,11 +187,30 @@ export interface TranslationDict {
   btnSaveChanges: string;
   btnDeleteCheki: string;
   confirmDelete: string;
-  noChekisOnDate: string;
 
-  // Milestone 3A: Stats, Timeline & Share
-  navStats: string;
-  statsTitle: string;
+  // Events & Ticket Wallet
+  eventsTitle: string;
+  eventsSub: string;
+  eventsTabList: string;
+  eventsTabWallet: string;
+  eventsAddBtn: string;
+  eventsUpcoming: string;
+  eventsPast: string;
+  eventsEmptyTitle: string;
+  eventsEmptyDesc: string;
+  walletBubble: string;
+  walletAddBtn: string;
+  walletEmptyTitle: string;
+  walletEmptyDesc: string;
+  walletExpires: string;
+  walletNoExpiry: string;
+  walletRecentLog: (delta: number) => string;
+
+  // Memories (Stats + Timeline + Share Studio)
+  memoriesTitle: string;
+  memoriesSub: string;
+  memoriesHeroLabel: string;
+  memoriesHeroSummary: (count: number, days: number) => string;
   periodAll: string;
   periodYear: string;
   periodMonth: string;
@@ -107,448 +234,739 @@ export interface TranslationDict {
   generatingImage: string;
   statsEmptyHint: string;
 
-  // Corners
-  btnRetake: string;
-  titleAdjustCorners: string;
-  btnRedetect: string;
-  btnRedetecting: string;
-  cornerLabels: [string, string, string, string];
-  cornerSuffix: string;
-  labelFilmFormat: string;
-  btnReset: string;
-  btnDeskewAndEnhance: string;
-
-  // Enhance
-  btnAdjustCorners: string;
-  titleEnhance: string;
-  cropFullCard: string;
-  cropPhotoOnly: string;
-  autoWbOn: string;
-  autoWbOff: string;
-  labelRatio: string;
-  sliderExposure: string;
-  sliderContrast: string;
-  sliderWarmth: string;
-  sliderSaturation: string;
-  sliderShadow: string;
-  sliderSharpen: string;
-  btnSaveNow: string;
-  btnDoneAddToQueue: string;
-  toastShared: string;
-  toastDownloaded: string;
-
-  // Queue
-  btnScanMore: string;
-  titleQueue: (n: number) => string;
-  btnClear: string;
-  badgePendingDeskew: string;
-  cropFullShort: string;
-  cropPhotoShort: string;
-  btnSaveAll: (n: number) => string;
-  btnRendering: string;
-  iosSaveHint: string;
+  // Me (Backup + Settings + Language Menu + Mascot Mode)
+  meTitle: string;
+  meSub: string;
+  meBubble: string;
+  backupTitle: string;
+  storageUsed: (mb: string) => string;
+  storagePersisted: string;
+  storageNotPersisted: string;
+  iosPwaHint: string;
+  btnExportZip: string;
+  btnImportZip: string;
+  backupImported: (n: number) => string;
+  settingsSection: string;
+  settingLanguage: string;
+  settingMascot: string;
+  mascotNormal: string;
+  mascotLess: string;
+  mascotCalm: string;
+  settingAutoCapture: string;
+  plannedBudgetTitle: string;
+  plannedBadge: string;
+  plannedBudgetDesc: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
   'zh-HK': {
-    engineOnnx: 'ONNX AI 偵測',
-    engineFallback: '內建邊緣偵測',
-    offlineReady: '離線就緒',
-    autoCaptureOn: '自動影相：開',
-    autoCaptureOff: '自動影相：關',
-    albumModeTitle: '相簿高畫質掃瞄模式',
-    cameraUnsupported: '此瀏覽器不支援即時鏡頭，請使用下方「相簿匯入」功能。',
-    cameraDenied: '無法開啟相機（請檢查權限或改用「相簿匯入」高畫質掃瞄）。',
-    pickFromAlbum: '從相簿揀選拍立得相片',
-    hintStabilizing: (pct) => `保持穩定，自動掃瞄中 ${pct}%...`,
-    hintDetected: '已偵測到拍立得邊框，撳快門或保持穩定',
-    hintAlignCenter: '將拍立得置於鏡頭中央',
-    btnAlbumImport: '相簿匯入',
-    btnScannedCount: (n) => `已掃 (${n})`,
-    ariaCapture: '拍攝拍立得',
-    batchScanning: (curr, total, found) => `正在分析第 ${curr}/${total} 張相片（已切出 ${found} 張拍立得）...`,
-    batchImportMore: '批次匯入',
+    navCollection: '收藏',
+    navEvents: '活動',
+    navScan: '掃描',
+    navMemories: '回憶',
+    navMe: '我的',
 
+    obWelcomeBubble: '你好呀！我係藏藏，你嘅寶庫守護員 ♡',
+    obTitle1: '你嘅推活收藏，一個私密小寶庫管晒 ♡',
+    obDesc1: '拍立得、簽名背面、特典券同活動回憶——免登入、100% 離線、全部相片只留喺你部機。',
+    obTitle2: '一張一張影，藏藏幫你拉直校色 ♡',
+    obDesc2: '支援 Instax Mini / Square / Wide，仲可以翻轉補掃背面簽名同按月曆重溫。',
+    obNext: '下一步 ♡',
+    obStartScan: '開始掃描第一張 ♡',
+    obSkip: '跳過，直接入收藏牆',
+    obPrivacyFooter: '唔使註冊 · 零廣告 · 資料留喺你部機',
+
+    scanEntryTitle: '掃描入庫',
+    scanEntrySub: '一張一張慢慢影，張張都影得靚 ♡',
+    scanEntryBubble: '影好一張，交俾我收好入寶庫啦 ♡',
+    scanOptCameraTitle: '單張即時掃描',
+    scanOptCameraDesc: '對準拍立得自動搵邊、拉直、白邊校色，支援 1×–3× 變焦。',
+    scanOptAlbumTitle: '相簿批量匯入',
+    scanOptAlbumDesc: '用原生相機影完一疊，一次過揀入嚟自動拉直入已掃清單。',
+    scanRulesTitle: '㩒入相簿之前，睇一睇 ♡',
+    scanRule1: '一次最多建議揀 30 張；每張相只放一張拍立得效果最準',
+    scanRule2: '支援 JPG / PNG / HEIC，全部喺本機處理，唔會上載',
+    scanRule3: '匯入後會先留喺「已掃清單」，閂咗 App 再開都仲喺度',
+    scanPrivacyNote: '♡ 掃描同匯入都喺本機離線處理，唔上載收藏相、唔用嚟訓練 AI。',
+
+    camBack: '掃描方式',
+    camStateLoading: '相機啟動中…',
+    camStateSearching: '藏藏搵緊張卡…',
+    camStateLocked: '搵到卡喇 ✓',
+    camStateError: '相機唔可用',
+    camLoadingTitle: '相機啟動中…',
+    camLoadingDesc: '藏藏準備緊，等畫面出嚟快門先開 ♡',
+    camBubbleSearching: '對準一張卡就得，我睇住你 ♡',
+    camBubbleLocked: '搵到喇！定一定就自動影 ♡',
+    camBubbleError: '唔使驚，仲有相簿匯入幫到手 ♡',
+    camHintDistance: '單張居中',
+    camHintAlign: '盡量平放',
+    camHintSteady: '保持穩定',
+    camHintLocked: '邊界已鎖定 ✓',
+    camStabilizing: (pct) => `定一定，自動掃描中 ${pct}%…`,
+    camAutoTitle: '自動影相',
+    camAutoDesc: '邊界鎖定兼夠定先自動影；設定會自動記住。',
+    camErrTitle: '相機開唔到呀…',
+    camErrDeniedTitle: '相機權限未開，或者此瀏覽器唔支援',
+    camErrDeniedDesc: '唔使驚，你嘅收藏同已掃相片完全冇唔見。可以照以下步驟開返，或者直接用相簿匯入：',
+    camErrStep1: '開手機「設定 → Safari／瀏覽器 → 相機」',
+    camErrStep2: '揀選「允許」',
+    camErrStep3: '返嚟㩒「再試相機」，或者直接用「相簿匯入」',
+    camErrRetry: '再試相機',
+    camErrAlbum: '相簿匯入',
+    camBtnAlbum: '相簿',
+    camBtnAlbumSub: '多張匯入',
+    camBtnScanned: '已掃',
+    camBtnScannedEmpty: '未有相',
+    camBtnScannedCount: (n) => `${n} 張待存`,
+    camShutterReady: '㩒嚟影',
+    camShutterWait: '等畫面…',
+    offlineBadge: '✦ 離線可用 · 本機處理',
+    batchScanning: (curr, total, found) => `藏藏處理緊第 ${curr}/${total} 張（已完成 ${found} 張）…`,
+
+    btnRetake: '返去相機',
+    titleAdjustCorners: '四角調整',
+    btnRedetect: '重新偵測',
+    btnRedetecting: '搵緊邊…',
+    cornerBubble: '四個粉紅圓點㩒住拖，左上放大鏡會 2.5× 幫你對準 ♡',
+    cornerLabels: ['左上', '右上', '右下', '左下'],
+    cornerSuffix: '角',
+    labelFilmFormat: '相紙格式',
+    btnReset: '重設',
+    btnUndo: 'Undo',
+    btnUseOriginal: '用原圖',
+    btnDeskewAndEnhance: '拉直並調色 ♡',
+
+    btnAdjustCorners: '四角調整',
+    titleEnhance: '調色',
+    enhanceSub: '即時拉直預覽，慢慢較到啱心水',
+    cropFullCard: '保留白邊',
+    cropPhotoOnly: '只要相片',
+    autoWbTitle: '白邊自動白平衡',
+    autoWbDesc: '用拍立得白邊做參考，場館黃燈都校得返。',
+    presetLabel: '預設風格',
     presetNatural: '自然還原',
     presetClear: '通透人像',
     presetWarm: '復古暖調',
-
-    navScan: '掃瞄',
-    navAlbum: '相簿',
-    btnSaveToAlbum: '存入永久相簿',
-    saveModalTitle: (n) => `存入本地相簿 (${n} 張)`,
-    fieldMember: '成員名稱',
-    fieldMemberPlaceholder: '例如：成員名（可留空）',
-    fieldGroup: '團體',
-    fieldGroupPlaceholder: '例如：團體名稱',
-    fieldEvent: '活動名稱',
-    fieldEventPlaceholder: '例如：聖誕 Live / 生日祭',
-    fieldDate: '活動日期',
-    fieldLocation: '地點 / 場館',
-    fieldLocationPlaceholder: '例如：九龍灣 / 渋谷',
-    fieldTags: '標籤（逗號分隔）',
-    fieldTagsPlaceholder: '例如：簽名, 私服, 雙人',
-    fieldMemo: '備註 / 對話紀錄',
-    fieldMemoPlaceholder: '記低當時講咗咩...',
-    btnConfirmSaveAlbum: (n) => `確認存入相簿 (${n} 張)`,
-    btnCancel: '取消',
-    albumTitle: (n) => `拍立得相簿 (${n})`,
-    albumEmptyTitle: '相簿仲未有拍立得',
-    albumEmptyDesc: '掃瞄並拉直拍立得之後，撳「存入永久相簿」就可以離線收藏同按月曆重溫！',
-    viewGrid: '格仔',
-    viewCalendar: '月曆',
-    filterAll: '全部',
-    filterFavorites: '最愛',
-    searchPlaceholder: '搜尋成員、團體、活動、地點...',
-    btnBackup: '備份',
-    backupTitle: '本地相簿與備份',
-    storageUsed: (mb) => `已使用本地空間：${mb} MB`,
-    storagePersisted: '已啟用持久化保護',
-    storageNotPersisted: '建議加入主畫面 (PWA) 防止瀏覽器清快取',
-    iosPwaHint: 'iPhone 用戶請撳 Safari 分享 →「加入主畫面」，確保相簿永久保存且可完全離線開啟。',
-    btnExportZip: '一鍵匯出完整備份 (.zip)',
-    btnImportZip: '從備份檔還原 (.zip)',
-    backupImported: (n) => `已成功還原 ${n} 張拍立得！`,
-    detailFront: '正面',
-    detailBack: '背面簽名',
-    btnAddBack: '補掃 / 加入背面',
-    btnReplaceBack: '更換背面相片',
-    btnExportPhoto: '存去系統相簿',
-    btnEditInfo: '編輯資料',
-    btnSaveChanges: '儲存修改',
-    btnDeleteCheki: '刪除',
-    confirmDelete: '確定要由本地相簿刪除呢張拍立得？',
-    noChekisOnDate: '呢一日暫時未有拍立得紀錄',
-
-    navStats: '統計',
-    statsTitle: '推活統計與回憶',
-    periodAll: '全部',
-    periodYear: '今年',
-    periodMonth: '本月',
-    kpiTotal: '拍立得總數',
-    kpiMembers: '成員數',
-    kpiEvents: '活動數',
-    kpiDays: '見面日數',
-    sectionMemberRank: '成員排行榜（點開睇時間線）',
-    sectionMonthlyTrend: '每月收藏趨勢',
-    sectionShareStudio: '社群分享與桌布工坊',
-    privacyAutoMasked: '分享圖會自動隱藏私人備註、金額與精準定位',
-    fieldHashtags: '自訂 Hashtag',
-    btnGenShareCard: '一鍵生成統計分享圖',
-    btnGenWallpaper: '生成拍立得手機桌布',
-    milestoneFirst: '首次見面 #1',
-    milestoneNth: (n) => `第 ${n} 張里程碑`,
-    timelineTitle: (name) => `${name} 嘅推活時間線`,
-    firstMetLabel: '首次見面',
-    latestMetLabel: '最近一次',
-    shareCardTitle: '我的推活拍立得紀錄',
-    generatingImage: '正在生成高清圖片...',
-    statsEmptyHint: '存入幾張拍立得去永久相簿之後，就會自動生成統計圖表、成員時間線同手機桌布！',
-
-    btnRetake: '重拍',
-    titleAdjustCorners: '調整四邊角點',
-    btnRedetect: '自動偵測',
-    btnRedetecting: '偵測中...',
-    cornerLabels: ['左上', '右上', '右下', '左下'],
-    cornerSuffix: '角',
-    labelFilmFormat: '相紙規格',
-    btnReset: '重設',
-    btnDeskewAndEnhance: '拉直並調色',
-
-    btnAdjustCorners: '調整角點',
-    titleEnhance: '拍立得調色與優化',
-    cropFullCard: '保留白邊',
-    cropPhotoOnly: '純相片',
-    autoWbOn: '白邊白平衡 開',
-    autoWbOff: '白邊白平衡 關',
-    labelRatio: '比例規格',
+    labelRatio: '相紙格式',
+    sliderLabel: '微調（即時生效）',
     sliderExposure: '曝光',
     sliderContrast: '對比',
     sliderWarmth: '色溫',
     sliderSaturation: '飽和',
     sliderShadow: '暗部',
     sliderSharpen: '銳化',
-    btnSaveNow: '直接儲存',
-    btnDoneAddToQueue: '完成並加入佇列',
-    toastShared: '已開啟系統儲存選單',
-    toastDownloaded: '已下載高清拍立得圖片',
+    btnSaveNow: '直接存系統相簿',
+    btnDoneAddToQueue: '完成並加入已掃 ♡',
+    toastShared: '已開啟系統儲存選單 ♡',
+    toastDownloaded: '已下載高清拍立得圖片 ♡',
 
-    btnScanMore: '繼續掃瞄',
-    titleQueue: (n) => `本次掃瞄佇列 (${n})`,
+    btnScanMore: '繼續掃描',
+    batchImportMore: '批量追加',
+    titleQueue: (n) => `已掃清單 (${n})`,
+    queueSub: '影好未入庫嘅相會自動保留，閂 App 唔會唔見',
     btnClear: '清空',
-    badgePendingDeskew: '待確認拉直',
+    badgePendingDeskew: '待調整',
     cropFullShort: '白邊',
     cropPhotoShort: '純相片',
-    btnSaveAll: (n) => `一次過儲存全部 (${n} 張)`,
-    btnRendering: '正在生成高清圖片...',
-    iosSaveHint: 'iPhone 用戶撳「儲存全部」後，喺系統選單揀「儲存影像」即可全部存入相簿',
+    btnSaveToAlbum: '批量分類並存入收藏',
+    btnSaveAll: (n) => `一次過存系統相簿 (${n})`,
+    btnRendering: '正在生成高清圖片…',
+    iosSaveHint: 'iPhone 撳「一次過存系統相簿」後，喺選單揀「儲存影像」即可全部入相簿',
+    queueEmptyTitle: '已掃清單空空如也',
+    queueEmptyDesc: '影好或者匯入嘅相片會先放喺度，等你慢慢調整同一次過分類入庫 ♡',
+
+    saveModalTitle: (n) => `批量分類入庫 (${n} 張)`,
+    saveModalBubble: '填一次就套用到成批，唔想填嘅欄位可以留空之後再補 ♡',
+    fieldMember: '成員名稱',
+    fieldMemberPlaceholder: '例如：澪（可留空）',
+    fieldGroup: '團體',
+    fieldGroupPlaceholder: '例如：月光少女',
+    fieldEvent: '活動名稱',
+    fieldEventPlaceholder: '例如：冬日特典會 / 生日祭',
+    fieldDate: '活動日期',
+    fieldLocation: '場地 / 地點',
+    fieldLocationPlaceholder: '例如：九龍灣 / 渋谷',
+    fieldStorageLoc: '實體存放位置',
+    fieldStorageLocPlaceholder: '例如：收藏冊 A · 第 12 頁',
+    fieldStatus: '收藏狀態',
+    statusHave: '已有',
+    statusWant: '想要',
+    statusDup: '重複',
+    fieldTags: '標籤（逗號分隔）',
+    fieldTagsPlaceholder: '例如：簽名, 私服, 聖誕',
+    fieldMemo: '對話備註（私密，分享自動遮蔽）',
+    fieldMemoPlaceholder: '記低佢同你講咗咩…',
+    btnConfirmSaveAlbum: (n) => `存入本地收藏 (${n} 張) ♡`,
+    btnCancel: '取消',
+
+    albumTitle: '收藏',
+    albumSub: (total) => `共 ${total} 件寶物 · 全部離線保存`,
+    albumBubble: '買之前查一查，我幫你睇住有冇重複、放喺邊 ♡',
+    albumEmptyTitle: '你嘅小寶庫仲係空嘅',
+    albumEmptyDesc: '㩒底部中間粉紅「掃描」大掣，收入你第一張拍立得啦 ♡',
+    albumSearchEmptyTitle: '搵唔到呀…',
+    albumSearchEmptyDesc: '可能未有呢張，試下換個關鍵字或者清除篩選。',
+    viewGrid: '格狀',
+    viewCalendar: '日曆',
+    filterAll: '全部',
+    filterFavorites: '最愛',
+    searchPlaceholder: '搜尋成員、團體、活動、存放位置、備註…',
+    noChekisOnDate: '呢一日暫時未有收藏紀錄',
+    hasBackBadge: '背面',
+
+    detailBackBtn: '返回收藏',
+    detailFront: '正面 ♡',
+    detailBack: '背面 · 簽名留言',
+    detailStorageTitle: '實體存放位置',
+    detailStorageEmpty: '未填存放位置（點編輯即可記低放邊冊）',
+    detailMoreFields: '更多資料（標籤・備註）',
+    btnAddBack: '補掃背面',
+    btnReplaceBack: '更換背面',
+    btnExportPhoto: '存去系統相簿',
+    btnEditInfo: '編輯資料',
+    btnSaveChanges: '儲存修改 ♡',
+    btnDeleteCheki: '刪除呢件收藏',
+    confirmDelete: '確定要由本地收藏刪除呢張拍立得？',
+
+    eventsTitle: '活動',
+    eventsSub: '即將活動同特典券錢包',
+    eventsTabList: '活動清單',
+    eventsTabWallet: '券錢包',
+    eventsAddBtn: '新增活動',
+    eventsUpcoming: '即將活動 ✦',
+    eventsPast: '最近記錄 ♡',
+    eventsEmptyTitle: '仲未有活動記錄',
+    eventsEmptyDesc: '記低嚟緊要去嘅 Live 或特典會，唔會漏睇日期同場地 ♡',
+    walletBubble: '特典券同點數我幫你數住，現場單手一撳就加減 ♡',
+    walletAddBtn: '新增特典券',
+    walletEmptyTitle: '券錢包仲係空嘅',
+    walletEmptyDesc: '加入影相券、簽名券或點數卡，現場兩秒查到餘額同到期日。',
+    walletExpires: '到期',
+    walletNoExpiry: '無到期日',
+    walletRecentLog: (d) => (d > 0 ? `上次 +${d}` : `上次 ${d}`),
+
+    memoriesTitle: '回憶',
+    memoriesSub: '推活嘅每一日，都值得留低 ♡',
+    memoriesHeroLabel: '推活小回顧',
+    memoriesHeroSummary: (count, days) => `一共留低咗 ${count} 件寶物，跨越 ${days} 個見面日子 ♡`,
+    periodAll: '全部',
+    periodYear: '今年',
+    periodMonth: '本月',
+    kpiTotal: '總收藏',
+    kpiMembers: '成員',
+    kpiEvents: '活動',
+    kpiDays: '見面日數',
+    sectionMemberRank: '成員排名（㩒入睇時間線）',
+    sectionMonthlyTrend: '每月新增趨勢',
+    sectionShareStudio: '分享工作室',
+    privacyAutoMasked: '分享前自動隱藏：私人備註、金額同精確位置 ♡',
+    fieldHashtags: '自訂 Hashtag',
+    btnGenShareCard: '生成統計分享卡',
+    btnGenWallpaper: '生成鎖屏九宮格桌布',
+    milestoneFirst: '首次見面 #1',
+    milestoneNth: (n) => `第 ${n} 張里程碑`,
+    timelineTitle: (name) => `${name} 嘅時間線`,
+    firstMetLabel: '首次見面',
+    latestMetLabel: '最近一次',
+    shareCardTitle: '我的推活回憶紀錄',
+    generatingImage: '藏藏整緊高清圖…',
+    statsEmptyHint: '存入幾張拍立得之後，呢度就會自動生成回憶統計、成員時間線同手機桌布 ♡',
+
+    meTitle: '我的',
+    meSub: '備份、語言同個人設定',
+    meBubble: '寶庫守得好好，記得定期做 ZIP 備份呀 ♡',
+    backupTitle: '本地資料用量與備份',
+    storageUsed: (mb) => `已使用本機空間：${mb} MB`,
+    storagePersisted: '持久化權限：已開啟 ✓',
+    storageNotPersisted: '建議加入主畫面 (PWA) 防止瀏覽器清快取',
+    iosPwaHint: 'iPhone 用戶請撳 Safari 分享 →「加入主畫面」，確保離線秒開兼永久保存。',
+    btnExportZip: 'ZIP 匯出完整備份',
+    btnImportZip: 'ZIP 還原備份',
+    backupImported: (n) => `成功還原 ${n} 張拍立得 ♡`,
+    settingsSection: '偏好設定',
+    settingLanguage: '語言',
+    settingMascot: '藏藏出現程度',
+    mascotNormal: '經常出現',
+    mascotLess: '少啲出現（收起對話泡）',
+    mascotCalm: '安靜模式（收起藏藏）',
+    settingAutoCapture: '相機自動影相',
+    plannedBudgetTitle: '推活私密財務帳本',
+    plannedBadge: '規劃中',
+    plannedBudgetDesc: '預設金額遮罩、Cheki 單價自動計費、每月預算與生日基金（將作為「我的」可選模組推出）。',
   },
 
   ja: {
-    engineOnnx: 'ONNX AI 検出',
-    engineFallback: '標準エッジ検出',
-    offlineReady: 'オフライン対応',
-    autoCaptureOn: '自動撮影：ON',
-    autoCaptureOff: '自動撮影：OFF',
-    albumModeTitle: 'アルバム高画質スキャン',
-    cameraUnsupported: 'このブラウザはカメラ非対応です。下の「アルバム」から読み込んでください。',
-    cameraDenied: 'カメラを起動できません（権限を確認するか「アルバム」から読み込んでください）。',
-    pickFromAlbum: 'アルバムからチェキ写真を選択',
-    hintStabilizing: (pct) => `そのまま固定してください ${pct}%...`,
-    hintDetected: 'チェキの枠を検出しました・シャッターまたは静止で撮影',
-    hintAlignCenter: 'チェキをカメラ中央に合わせてください',
-    btnAlbumImport: 'アルバム',
-    btnScannedCount: (n) => `スキャン (${n})`,
-    ariaCapture: 'チェキを撮影',
-    batchScanning: (curr, total, found) => `${curr}/${total} 枚目を解析中（${found}枚のチェキを検出）...`,
-    batchImportMore: '追加読込',
-
-    presetNatural: 'ナチュラル',
-    presetClear: '透明感',
-    presetWarm: 'レトロ暖色',
-
+    navCollection: 'コレクション',
+    navEvents: 'イベント',
     navScan: 'スキャン',
-    navAlbum: 'アルバム',
-    btnSaveToAlbum: 'アルバムに保存',
-    saveModalTitle: (n) => `ローカルアルバムに保存 (${n}枚)`,
-    fieldMember: 'メンバー名',
-    fieldMemberPlaceholder: '例：メンバー名',
-    fieldGroup: 'グループ',
-    fieldGroupPlaceholder: '例：グループ名',
-    fieldEvent: 'イベント名',
-    fieldEventPlaceholder: '例：生誕祭 / 対バンライブ',
-    fieldDate: '日付',
-    fieldLocation: '会場 / 場所',
-    fieldLocationPlaceholder: '例：渋谷 / 新宿',
-    fieldTags: 'タグ（カンマ区切り）',
-    fieldTagsPlaceholder: '例：サインあり, 私服, 2ショット',
-    fieldMemo: 'メモ・会話記録',
-    fieldMemoPlaceholder: '話した内容や思い出...',
-    btnConfirmSaveAlbum: (n) => `アルバムに保存 (${n}枚)`,
-    btnCancel: 'キャンセル',
-    albumTitle: (n) => `チェキアルバム (${n})`,
-    albumEmptyTitle: 'まだチェキがありません',
-    albumEmptyDesc: 'スキャン後に「アルバムに保存」を押すと、オフラインで整理・カレンダー振り返りができます。',
-    viewGrid: '一覧',
-    viewCalendar: 'カレンダー',
-    filterAll: 'すべて',
-    filterFavorites: 'お気に入り',
-    searchPlaceholder: 'メンバー・グループ・イベントを検索...',
-    btnBackup: 'バックアップ',
-    backupTitle: 'ストレージとバックアップ',
-    storageUsed: (mb) => `使用中の容量：${mb} MB`,
-    storagePersisted: '永続ストレージ保護 ON',
-    storageNotPersisted: 'ホーム画面に追加するとデータが安全に保たれます',
-    iosPwaHint: 'iPhoneはSafariの共有→「ホーム画面に追加」で完全オフライン＆長期保存が可能です。',
-    btnExportZip: 'ZIPバックアップを書き出す',
-    btnImportZip: 'ZIPバックアップから復元',
-    backupImported: (n) => `${n}枚のチェキを復元しました！`,
-    detailFront: 'オモテ',
-    detailBack: 'ウラ面',
-    btnAddBack: 'ウラ面を追加',
-    btnReplaceBack: 'ウラ面を変更',
-    btnExportPhoto: '写真に保存',
-    btnEditInfo: '情報編集',
-    btnSaveChanges: '変更を保存',
-    btnDeleteCheki: '削除',
-    confirmDelete: 'このチェキをアルバムから削除しますか？',
-    noChekisOnDate: 'この日のチェキはありません',
+    navMemories: '思い出',
+    navMe: 'マイページ',
 
-    navStats: '統計',
-    statsTitle: '推し活統計・思い出',
-    periodAll: '全期間',
-    periodYear: '今年',
-    periodMonth: '今月',
-    kpiTotal: '合計チェキ',
-    kpiMembers: 'メンバー',
-    kpiEvents: 'イベント',
-    kpiDays: '参加日数',
-    sectionMemberRank: 'メンバー別ランキング（タップで年表）',
-    sectionMonthlyTrend: '月別推移',
-    sectionShareStudio: 'SNSシェア・壁紙作成',
-    privacyAutoMasked: '個人メモ・金額・位置情報は自動で非表示になります',
-    fieldHashtags: 'ハッシュタグ',
-    btnGenShareCard: '統計シェア画像を作成',
-    btnGenWallpaper: 'チェキ壁紙コラージュを作成',
-    milestoneFirst: '初チェキ #1',
-    milestoneNth: (n) => `${n}枚目マイルストーン`,
-    timelineTitle: (name) => `${name} との思い出タイムライン`,
-    firstMetLabel: '初めて',
-    latestMetLabel: '最新',
-    shareCardTitle: '推し活チェキレポート',
-    generatingImage: '高画質画像を生成中...',
-    statsEmptyHint: 'アルバムにチェキを保存すると、ランキング・タイムライン・壁紙が自動作成されます。',
+    obWelcomeBubble: 'こんにちは！宝庫の守り人「ぞうぞう」だよ ♡',
+    obTitle1: '推し活コレクションを、ひとつの秘密の宝庫に ♡',
+    obDesc1: 'チェキ・裏面サイン・特典券・イベントの思い出。ログイン不要・完全オフラインで端末内に保存。',
+    obTitle2: '1枚ずつきれいに、自動で補正＆色調整 ♡',
+    obDesc2: 'Instax Mini / Square / Wide 対応。裏面スキャンやカレンダー振り返りも。',
+    obNext: '次へ ♡',
+    obStartScan: '最初の1枚をスキャン ♡',
+    obSkip: 'スキップしてコレクションへ',
+    obPrivacyFooter: '登録不要・広告なし・端末内のみ保存',
 
-    btnRetake: '撮り直す',
+    scanEntryTitle: 'スキャン',
+    scanEntrySub: '1枚ずつていねいに、きれいに残そう ♡',
+    scanEntryBubble: '撮れたら宝庫にしまっておくね ♡',
+    scanOptCameraTitle: 'カメラでスキャン',
+    scanOptCameraDesc: '枠を自動検出して真っ直ぐ補正＆白枠ホワイトバランス。1×–3×ズーム対応。',
+    scanOptAlbumTitle: 'アルバムから一括読込',
+    scanOptAlbumDesc: '標準カメラで撮った写真をまとめて自動補正してスキャン済みリストへ。',
+    scanRulesTitle: 'アルバムを開く前に ♡',
+    scanRule1: '1回30枚まで目安・1枚の写真にチェキ1枚が最も正確です',
+    scanRule2: 'JPG / PNG / HEIC 対応・すべて端末内処理でアップロードしません',
+    scanRule3: '読み込んだ写真は「スキャン済み」に自動保存され、アプリを閉じても残ります',
+    scanPrivacyNote: '♡ すべてオフラインで端末内処理。写真を外部送信したり AI 学習に使うことはありません。',
+
+    camBack: 'スキャン方法',
+    camStateLoading: 'カメラ起動中…',
+    camStateSearching: 'チェキを探してるよ…',
+    camStateLocked: '見つけたよ ✓',
+    camStateError: 'カメラが使えません',
+    camLoadingTitle: 'カメラ起動中…',
+    camLoadingDesc: '映像が出るまでシャッターは少し待ってね ♡',
+    camBubbleSearching: 'チェキを枠の中に入れてね ♡',
+    camBubbleLocked: 'そのまま固定してね！自動で撮るよ ♡',
+    camBubbleError: '大丈夫、アルバム読込も使えるよ ♡',
+    camHintDistance: '1枚を中央に',
+    camHintAlign: 'まっすぐ',
+    camHintSteady: '固定してね',
+    camHintLocked: '枠ロック ✓',
+    camStabilizing: (pct) => `そのまま固定中 ${pct}%…`,
+    camAutoTitle: '自動撮影',
+    camAutoDesc: '枠がロックして安定したら自動撮影します（設定を記憶）。',
+    camErrTitle: 'カメラを起動できません',
+    camErrDeniedTitle: 'カメラ権限がオフか、非対応のブラウザです',
+    camErrDeniedDesc: '保存済みの写真は安全です。権限をオンにするか、アルバムから読み込んでください：',
+    camErrStep1: '端末の「設定 → ブラウザ → カメラ」を開く',
+    camErrStep2: '「許可」を選ぶ',
+    camErrStep3: '戻って「再試行」するか「アルバム」から読み込む',
+    camErrRetry: '再試行',
+    camErrAlbum: 'アルバム読込',
+    camBtnAlbum: 'アルバム',
+    camBtnAlbumSub: '一括読込',
+    camBtnScanned: 'スキャン済',
+    camBtnScannedEmpty: 'なし',
+    camBtnScannedCount: (n) => `${n}枚待機中`,
+    camShutterReady: '撮影',
+    camShutterWait: '待機中…',
+    offlineBadge: '✦ オフライン対応・端末内処理',
+    batchScanning: (curr, total, found) => `${curr}/${total} 枚目を処理中（${found}枚完了）…`,
+
+    btnRetake: 'カメラへ',
     titleAdjustCorners: '四隅を調整',
-    btnRedetect: '自動検出',
-    btnRedetecting: '検出中...',
+    btnRedetect: '再検出',
+    btnRedetecting: '検出中…',
+    cornerBubble: '四隅の丸をドラッグすると2.5倍ルーペで正確に合わせられるよ ♡',
     cornerLabels: ['左上', '右上', '右下', '左下'],
     cornerSuffix: '',
     labelFilmFormat: 'フィルム規格',
     btnReset: 'リセット',
-    btnDeskewAndEnhance: '補正して色調整へ',
+    btnUndo: '戻す',
+    btnUseOriginal: '元画像',
+    btnDeskewAndEnhance: '補正して色調整へ ♡',
 
     btnAdjustCorners: '四隅調整',
-    titleEnhance: 'チェキ画質・色補正',
+    titleEnhance: '色調整',
+    enhanceSub: 'リアルタイム補正プレビュー',
     cropFullCard: '白枠あり',
     cropPhotoOnly: '写真のみ',
-    autoWbOn: '白枠WB ON',
-    autoWbOff: '白枠WB OFF',
-    labelRatio: 'サイズ比率',
+    autoWbTitle: '白枠オートホワイトバランス',
+    autoWbDesc: 'チェキの白枠を基準に会場の照明カブリを補正します。',
+    presetLabel: 'プリセット',
+    presetNatural: 'ナチュラル',
+    presetClear: '透明感',
+    presetWarm: 'レトロ暖色',
+    labelRatio: 'フィルム規格',
+    sliderLabel: '微調整（リアルタイム）',
     sliderExposure: '明るさ',
     sliderContrast: 'コントラスト',
     sliderWarmth: '暖かさ',
     sliderSaturation: '彩度',
     sliderShadow: 'シャドウ',
     sliderSharpen: 'シャープ',
-    btnSaveNow: 'すぐ保存',
-    btnDoneAddToQueue: '完了して一覧へ',
-    toastShared: '共有メニューを開きました',
-    toastDownloaded: '高画質画像をダウンロードしました',
+    btnSaveNow: '写真アプリに保存',
+    btnDoneAddToQueue: '完了してリストへ ♡',
+    toastShared: '共有メニューを開きました ♡',
+    toastDownloaded: '高画質画像を保存しました ♡',
 
     btnScanMore: '続けてスキャン',
-    titleQueue: (n) => `スキャン一覧 (${n}枚)`,
-    btnClear: 'すべて削除',
-    badgePendingDeskew: '補正待ち',
-    cropFullShort: '白枠あり',
+    batchImportMore: '一括追加',
+    titleQueue: (n) => `スキャン済み (${n}枚)`,
+    queueSub: '未登録の写真は自動保持されます',
+    btnClear: 'クリア',
+    badgePendingDeskew: '調整待ち',
+    cropFullShort: '白枠',
     cropPhotoShort: '写真のみ',
-    btnSaveAll: (n) => `まとめて保存 (${n}枚)`,
-    btnRendering: '高画質画像を生成中...',
-    iosSaveHint: 'iPhoneは「まとめて保存」後、メニューの「画像を保存」で写真アプリに一括保存できます',
+    btnSaveToAlbum: 'まとめて分類して保存',
+    btnSaveAll: (n) => `まとめて写真に保存 (${n})`,
+    btnRendering: '高画質画像を生成中…',
+    iosSaveHint: 'iPhoneは共有メニューの「画像を保存」で一括保存できます',
+    queueEmptyTitle: 'スキャン済みリストは空です',
+    queueEmptyDesc: '撮ったチェキはここに溜まり、あとからまとめて分類できます ♡',
+
+    saveModalTitle: (n) => `まとめて分類して保存 (${n}枚)`,
+    saveModalBubble: '1回入力すれば全部に適用！空欄はあとから編集できるよ ♡',
+    fieldMember: 'メンバー名',
+    fieldMemberPlaceholder: '例：みお（空欄可）',
+    fieldGroup: 'グループ',
+    fieldGroupPlaceholder: '例：グループ名',
+    fieldEvent: 'イベント名',
+    fieldEventPlaceholder: '例：生誕祭 / 対バン',
+    fieldDate: '日付',
+    fieldLocation: '会場 / 場所',
+    fieldLocationPlaceholder: '例：渋谷 / 新宿',
+    fieldStorageLoc: '保管場所（ファイル等）',
+    fieldStorageLocPlaceholder: '例：チェキ帳 A・12ページ',
+    fieldStatus: 'ステータス',
+    statusHave: '所持',
+    statusWant: 'ほしい',
+    statusDup: '重複',
+    fieldTags: 'タグ（カンマ区切り）',
+    fieldTagsPlaceholder: '例：サイン, 私服, クリスマス',
+    fieldMemo: 'メモ・会話記録（シェア時自動非表示）',
+    fieldMemoPlaceholder: '話したことや思い出…',
+    btnConfirmSaveAlbum: (n) => `コレクションに保存 (${n}枚) ♡`,
+    btnCancel: 'キャンセル',
+
+    albumTitle: 'コレクション',
+    albumSub: (total) => `全 ${total} 点・オフライン保存`,
+    albumBubble: '買う前に検索すれば、ダブりや保管場所がすぐわかるよ ♡',
+    albumEmptyTitle: 'まだコレクションがありません',
+    albumEmptyDesc: '中央のピンクのスキャンボタンから最初のチェキを残そう ♡',
+    albumSearchEmptyTitle: '見つかりませんでした…',
+    albumSearchEmptyDesc: '条件を変えるかフィルターをリセットしてみてください。',
+    viewGrid: 'グリッド',
+    viewCalendar: 'カレンダー',
+    filterAll: 'すべて',
+    filterFavorites: 'お気に入り',
+    searchPlaceholder: 'メンバー・イベント・保管場所・メモを検索…',
+    noChekisOnDate: 'この日の記録はありません',
+    hasBackBadge: '裏面',
+
+    detailBackBtn: 'コレクションへ',
+    detailFront: 'オモテ ♡',
+    detailBack: 'ウラ・サイン',
+    detailStorageTitle: '保管場所',
+    detailStorageEmpty: '未設定（編集からチェキ帳の場所をメモできます）',
+    detailMoreFields: '詳細（タグ・メモ）',
+    btnAddBack: 'ウラ面を追加',
+    btnReplaceBack: 'ウラ面を変更',
+    btnExportPhoto: '写真に保存',
+    btnEditInfo: '編集',
+    btnSaveChanges: '変更を保存 ♡',
+    btnDeleteCheki: '削除する',
+    confirmDelete: 'このチェキをローカルコレクションから削除しますか？',
+
+    eventsTitle: 'イベント',
+    eventsSub: '予定・記録と特典券ウォレット',
+    eventsTabList: 'イベント',
+    eventsTabWallet: '券ウォレット',
+    eventsAddBtn: 'イベント追加',
+    eventsUpcoming: 'これからの予定 ✦',
+    eventsPast: '過去の記録 ♡',
+    eventsEmptyTitle: 'イベントはまだありません',
+    eventsEmptyDesc: '次のライブや特典会を登録して、日程と会場を忘れず管理 ♡',
+    walletBubble: '特典券やポイントはここで管理！現場で片手で増減できるよ ♡',
+    walletAddBtn: '特典券を追加',
+    walletEmptyTitle: '券ウォレットは空です',
+    walletEmptyDesc: 'チェキ券・サイン券・ポイントカードを登録して残数をすぐ確認。',
+    walletExpires: '期限',
+    walletNoExpiry: '期限なし',
+    walletRecentLog: (d) => (d > 0 ? `前回 +${d}` : `前回 ${d}`),
+
+    memoriesTitle: '思い出',
+    memoriesSub: '推し活の毎日をきれいに残そう ♡',
+    memoriesHeroLabel: '推し活まとめ',
+    memoriesHeroSummary: (count, days) => `${count} 枚のチェキと ${days} 日間の思い出 ♡`,
+    periodAll: '全期間',
+    periodYear: '今年',
+    periodMonth: '今月',
+    kpiTotal: '合計',
+    kpiMembers: 'メンバー',
+    kpiEvents: 'イベント',
+    kpiDays: '参加日数',
+    sectionMemberRank: 'メンバー別（タップで年表）',
+    sectionMonthlyTrend: '月別推移',
+    sectionShareStudio: 'シェアスタジオ',
+    privacyAutoMasked: 'メモ・金額・詳細場所は自動で隠されます ♡',
+    fieldHashtags: 'ハッシュタグ',
+    btnGenShareCard: '統計シェアカードを作成',
+    btnGenWallpaper: 'ロック画面コラージュ壁紙',
+    milestoneFirst: '初チェキ #1',
+    milestoneNth: (n) => `${n}枚目マイルストーン`,
+    timelineTitle: (name) => `${name} のタイムライン`,
+    firstMetLabel: '初めて',
+    latestMetLabel: '最新',
+    shareCardTitle: '推し活チェキレポート',
+    generatingImage: '高画質画像を生成中…',
+    statsEmptyHint: 'コレクションに保存すると、統計・年表・壁紙が自動作成されます ♡',
+
+    meTitle: 'マイページ',
+    meSub: 'バックアップ・言語・設定',
+    meBubble: '大切な思い出、ときどき ZIP バックアップしておこうね ♡',
+    backupTitle: 'ストレージとバックアップ',
+    storageUsed: (mb) => `使用容量：${mb} MB`,
+    storagePersisted: '永続ストレージ保護：ON ✓',
+    storageNotPersisted: 'ホーム画面に追加するとデータが安全に保たれます',
+    iosPwaHint: 'iPhone は Safari 共有 →「ホーム画面に追加」で完全オフライン利用できます。',
+    btnExportZip: 'ZIP バックアップ書き出し',
+    btnImportZip: 'ZIP から復元',
+    backupImported: (n) => `${n} 枚のチェキを復元しました ♡`,
+    settingsSection: '設定',
+    settingLanguage: '言語',
+    settingMascot: 'マスコット表示',
+    mascotNormal: 'いつも一緒',
+    mascotLess: '控えめ（吹き出しOFF）',
+    mascotCalm: '静かモード（非表示）',
+    settingAutoCapture: 'カメラ自動撮影',
+    plannedBudgetTitle: '推し活家計簿・予算（予定）',
+    plannedBadge: '計画中',
+    plannedBudgetDesc: '金額マスク・チェキ単価自動計算・月間予算と生誕祭目標（任意モジュールとして追加予定）。',
   },
 
   en: {
-    engineOnnx: 'ONNX AI',
-    engineFallback: 'Edge Detect',
-    offlineReady: 'Offline Ready',
-    autoCaptureOn: 'Auto: ON',
-    autoCaptureOff: 'Auto: OFF',
-    albumModeTitle: 'High-Res Album Scan',
-    cameraUnsupported: 'Live camera is not supported here. Use Album Import below.',
-    cameraDenied: 'Camera unavailable. Check permissions or use Album Import.',
-    pickFromAlbum: 'Choose Cheki Photos from Album',
-    hintStabilizing: (pct) => `Hold steady, auto-capturing ${pct}%...`,
-    hintDetected: 'Cheki detected — tap shutter or hold steady',
-    hintAlignCenter: 'Center your Cheki in the frame',
-    btnAlbumImport: 'Album',
-    btnScannedCount: (n) => `Queue (${n})`,
-    ariaCapture: 'Capture Cheki',
-    batchScanning: (curr, total, found) => `Scanning photo ${curr}/${total} (${found} Chekis found)...`,
-    batchImportMore: 'Add Photos',
-
-    presetNatural: 'Natural',
-    presetClear: 'Clear',
-    presetWarm: 'Warm Film',
-
+    navCollection: 'Vault',
+    navEvents: 'Events',
     navScan: 'Scan',
-    navAlbum: 'Album',
-    btnSaveToAlbum: 'Save to Album',
-    saveModalTitle: (n) => `Save to Local Album (${n})`,
-    fieldMember: 'Member',
-    fieldMemberPlaceholder: 'e.g. Member Name',
-    fieldGroup: 'Group',
-    fieldGroupPlaceholder: 'e.g. Group Name',
-    fieldEvent: 'Event',
-    fieldEventPlaceholder: 'e.g. Birthday Live / Tour',
-    fieldDate: 'Event Date',
-    fieldLocation: 'Venue / Location',
-    fieldLocationPlaceholder: 'e.g. Shibuya / Kowloon',
-    fieldTags: 'Tags (comma-separated)',
-    fieldTagsPlaceholder: 'e.g. signed, casual, 2shot',
-    fieldMemo: 'Notes / Conversation',
-    fieldMemoPlaceholder: 'What you talked about...',
-    btnConfirmSaveAlbum: (n) => `Save to Album (${n})`,
-    btnCancel: 'Cancel',
-    albumTitle: (n) => `Cheki Album (${n})`,
-    albumEmptyTitle: 'Your Album is Empty',
-    albumEmptyDesc: 'Scan Chekis and tap "Save to Album" to organize offline by member, event, and calendar.',
-    viewGrid: 'Grid',
-    viewCalendar: 'Calendar',
-    filterAll: 'All',
-    filterFavorites: 'Favorites',
-    searchPlaceholder: 'Search member, group, event, venue...',
-    btnBackup: 'Backup',
-    backupTitle: 'Local Storage & Backup',
-    storageUsed: (mb) => `Local storage used: ${mb} MB`,
-    storagePersisted: 'Persistent storage active',
-    storageNotPersisted: 'Add to Home Screen (PWA) to protect local data',
-    iosPwaHint: 'On iPhone, tap Safari Share → "Add to Home Screen" for full offline access and permanent storage.',
-    btnExportZip: 'Export Full Backup (.zip)',
-    btnImportZip: 'Restore from Backup (.zip)',
-    backupImported: (n) => `Restored ${n} Chekis!`,
-    detailFront: 'Front',
-    detailBack: 'Back Side',
-    btnAddBack: 'Add Back Side',
-    btnReplaceBack: 'Replace Back',
-    btnExportPhoto: 'Save to Photos',
-    btnEditInfo: 'Edit Info',
-    btnSaveChanges: 'Save Changes',
-    btnDeleteCheki: 'Delete',
-    confirmDelete: 'Delete this Cheki from your local album?',
-    noChekisOnDate: 'No Chekis recorded on this date',
+    navMemories: 'Memories',
+    navMe: 'Me',
 
-    navStats: 'Stats',
-    statsTitle: 'Stats & Memories',
-    periodAll: 'All Time',
-    periodYear: 'This Year',
-    periodMonth: 'This Month',
-    kpiTotal: 'Total Chekis',
-    kpiMembers: 'Members',
-    kpiEvents: 'Events',
-    kpiDays: 'Days',
-    sectionMemberRank: 'Member Leaderboard (tap for timeline)',
-    sectionMonthlyTrend: 'Monthly Activity',
-    sectionShareStudio: 'Share & Wallpaper Studio',
-    privacyAutoMasked: 'Private notes, costs & exact locations are auto-hidden',
-    fieldHashtags: 'Hashtags',
-    btnGenShareCard: 'Generate Stats Share Card',
-    btnGenWallpaper: 'Generate Lock Screen Wallpaper',
-    milestoneFirst: 'First Cheki #1',
-    milestoneNth: (n) => `Milestone #${n}`,
-    timelineTitle: (name) => `${name} Timeline`,
-    firstMetLabel: 'First Met',
-    latestMetLabel: 'Latest',
-    shareCardTitle: 'My Cheki Collection',
-    generatingImage: 'Generating high-res image...',
-    statsEmptyHint: 'Save Chekis to your local album to unlock stats, member milestones, and wallpapers!',
+    obWelcomeBubble: "Hi! I'm ZangZang, your little Cheki keeper ♡",
+    obTitle1: 'Your Cheki collection, cozy & private in one vault ♡',
+    obDesc1: 'Chekis, back-side signatures, ticket wallet & memories — no login, 100% offline, stays on your device.',
+    obTitle2: 'Scan one by one, deskewed & color-balanced ♡',
+    obDesc2: 'Supports Instax Mini, Square & Wide, with back-side pairing and calendar browsing.',
+    obNext: 'Next ♡',
+    obStartScan: 'Scan My First Cheki ♡',
+    obSkip: 'Skip to Vault',
+    obPrivacyFooter: 'No account · Zero ads · Local-only storage',
 
-    btnRetake: 'Retake',
-    titleAdjustCorners: 'Adjust 4 Corners',
-    btnRedetect: 'Auto Detect',
-    btnRedetecting: 'Detecting...',
+    scanEntryTitle: 'Scan',
+    scanEntrySub: 'Crisp scans, one card at a time ♡',
+    scanEntryBubble: 'Snap a Cheki and I’ll keep it neat in your vault ♡',
+    scanOptCameraTitle: 'Single Card Camera',
+    scanOptCameraDesc: 'Auto edge detection, deskew & white-border balance with 1×–3× zoom.',
+    scanOptAlbumTitle: 'Batch Import from Album',
+    scanOptAlbumDesc: 'Import photos shot with your native camera into your Scanned list.',
+    scanRulesTitle: 'Before picking photos ♡',
+    scanRule1: 'Up to 30 photos per batch; 1 Cheki per photo gives the cleanest crop',
+    scanRule2: 'JPG / PNG / HEIC supported — processed 100% locally, never uploaded',
+    scanRule3: 'Unsaved scans stay in your Scanned list even if you close the app',
+    scanPrivacyNote: '♡ All scanning runs offline on your device. Photos are never uploaded or used to train AI.',
+
+    camBack: 'Scan Mode',
+    camStateLoading: 'Starting camera…',
+    camStateSearching: 'Looking for card…',
+    camStateLocked: 'Card locked ✓',
+    camStateError: 'Camera unavailable',
+    camLoadingTitle: 'Starting camera…',
+    camLoadingDesc: 'Shutter unlocks as soon as the live view is ready ♡',
+    camBubbleSearching: 'Frame one Cheki — I’m watching the edges ♡',
+    camBubbleLocked: 'Found it! Hold steady to auto-snap ♡',
+    camBubbleError: 'No worries — Album Import works great too ♡',
+    camHintDistance: 'Center card',
+    camHintAlign: 'Keep flat',
+    camHintSteady: 'Hold steady',
+    camHintLocked: 'Edges locked ✓',
+    camStabilizing: (pct) => `Hold steady… ${pct}%`,
+    camAutoTitle: 'Auto Capture',
+    camAutoDesc: 'Snaps automatically when edges lock & steady (saved across sessions).',
+    camErrTitle: 'Camera couldn’t start',
+    camErrDeniedTitle: 'Camera permission denied or unsupported',
+    camErrDeniedDesc: 'Your saved Chekis are safe. Enable camera access or use Album Import:',
+    camErrStep1: 'Open Phone Settings → Browser → Camera',
+    camErrStep2: 'Choose "Allow"',
+    camErrStep3: 'Return and tap "Retry Camera" or use "Album Import"',
+    camErrRetry: 'Retry Camera',
+    camErrAlbum: 'Album Import',
+    camBtnAlbum: 'Album',
+    camBtnAlbumSub: 'Multi-select',
+    camBtnScanned: 'Scanned',
+    camBtnScannedEmpty: 'Empty',
+    camBtnScannedCount: (n) => `${n} waiting`,
+    camShutterReady: 'Snap',
+    camShutterWait: 'Waiting…',
+    offlineBadge: '✦ Offline Ready · On-Device',
+    batchScanning: (curr, total, found) => `Processing ${curr}/${total} (${found} ready)…`,
+
+    btnRetake: 'Camera',
+    titleAdjustCorners: 'Adjust Corners',
+    btnRedetect: 'Re-detect',
+    btnRedetecting: 'Finding…',
+    cornerBubble: 'Drag the 4 pink handles — a 2.5× loupe helps you line up each corner ♡',
     cornerLabels: ['TL', 'TR', 'BR', 'BL'],
     cornerSuffix: '',
     labelFilmFormat: 'Film Format',
     btnReset: 'Reset',
-    btnDeskewAndEnhance: 'Deskew & Enhance',
+    btnUndo: 'Undo',
+    btnUseOriginal: 'Full Frame',
+    btnDeskewAndEnhance: 'Deskew & Color ♡',
 
     btnAdjustCorners: 'Corners',
-    titleEnhance: 'Cheki Enhancement',
-    cropFullCard: 'With Border',
+    titleEnhance: 'Color & Enhance',
+    enhanceSub: 'Live deskew preview, non-destructive',
+    cropFullCard: 'Keep Border',
     cropPhotoOnly: 'Photo Only',
-    autoWbOn: 'Border WB ON',
-    autoWbOff: 'Border WB OFF',
+    autoWbTitle: 'White-Border Auto WB',
+    autoWbDesc: 'Samples the Instax white chin to neutralize venue lighting.',
+    presetLabel: 'Presets',
+    presetNatural: 'Natural',
+    presetClear: 'Clear',
+    presetWarm: 'Warm Film',
     labelRatio: 'Format',
+    sliderLabel: 'Fine-tune (live)',
     sliderExposure: 'Exposure',
     sliderContrast: 'Contrast',
     sliderWarmth: 'Warmth',
     sliderSaturation: 'Vivid',
     sliderShadow: 'Shadows',
     sliderSharpen: 'Sharpen',
-    btnSaveNow: 'Save Now',
-    btnDoneAddToQueue: 'Done & Add to Queue',
-    toastShared: 'Share sheet opened',
-    toastDownloaded: 'Saved high-res Cheki image',
+    btnSaveNow: 'Save to Photos',
+    btnDoneAddToQueue: 'Add to Scanned List ♡',
+    toastShared: 'Share sheet opened ♡',
+    toastDownloaded: 'Saved high-res Cheki ♡',
 
     btnScanMore: 'Scan More',
-    titleQueue: (n) => `Scan Queue (${n})`,
+    batchImportMore: 'Add Photos',
+    titleQueue: (n) => `Scanned List (${n})`,
+    queueSub: 'Saved automatically — persists even if you close the app',
     btnClear: 'Clear',
-    badgePendingDeskew: 'Needs Crop',
+    badgePendingDeskew: 'Review',
     cropFullShort: 'Border',
     cropPhotoShort: 'Photo',
-    btnSaveAll: (n) => `Save All (${n})`,
-    btnRendering: 'Rendering high-res...',
-    iosSaveHint: 'On iPhone, tap "Save All" and choose "Save Images" in the share sheet',
+    btnSaveToAlbum: 'Tag & Save to Vault',
+    btnSaveAll: (n) => `Save All to Photos (${n})`,
+    btnRendering: 'Rendering high-res…',
+    iosSaveHint: 'On iPhone, tap "Save Images" in the share sheet to save all to Photos',
+    queueEmptyTitle: 'Scanned list is empty',
+    queueEmptyDesc: 'Captured or imported Chekis wait here until you save them to your vault ♡',
+
+    saveModalTitle: (n) => `Tag & Save to Vault (${n})`,
+    saveModalBubble: 'Fill once to apply to the whole batch — skip anything you want ♡',
+    fieldMember: 'Member',
+    fieldMemberPlaceholder: 'e.g. Mio (optional)',
+    fieldGroup: 'Group',
+    fieldGroupPlaceholder: 'e.g. Group Name',
+    fieldEvent: 'Event',
+    fieldEventPlaceholder: 'e.g. Winter Live / Birthday',
+    fieldDate: 'Date',
+    fieldLocation: 'Venue / Location',
+    fieldLocationPlaceholder: 'e.g. Shibuya / Kowloon',
+    fieldStorageLoc: 'Physical Storage Location',
+    fieldStorageLocPlaceholder: 'e.g. Binder A · Page 12',
+    fieldStatus: 'Status',
+    statusHave: 'Have',
+    statusWant: 'Want',
+    statusDup: 'Duplicate',
+    fieldTags: 'Tags (comma-separated)',
+    fieldTagsPlaceholder: 'e.g. signed, casual, winter',
+    fieldMemo: 'Private Note (auto-hidden when sharing)',
+    fieldMemoPlaceholder: 'What you talked about…',
+    btnConfirmSaveAlbum: (n) => `Save to Local Vault (${n}) ♡`,
+    btnCancel: 'Cancel',
+
+    albumTitle: 'Vault',
+    albumSub: (total) => `${total} items · Stored offline`,
+    albumBubble: 'Check here before buying — spot duplicates & binder locations fast ♡',
+    albumEmptyTitle: 'Your vault is empty',
+    albumEmptyDesc: 'Tap the center pink Scan button to add your first Cheki ♡',
+    albumSearchEmptyTitle: 'No matches found…',
+    albumSearchEmptyDesc: 'Try another keyword or clear your filters.',
+    viewGrid: 'Grid',
+    viewCalendar: 'Calendar',
+    filterAll: 'All',
+    filterFavorites: 'Favorites',
+    searchPlaceholder: 'Search member, event, binder location, note…',
+    noChekisOnDate: 'No Chekis recorded on this date',
+    hasBackBadge: 'Back',
+
+    detailBackBtn: 'Back to Vault',
+    detailFront: 'Front ♡',
+    detailBack: 'Back · Signature',
+    detailStorageTitle: 'Physical Storage Location',
+    detailStorageEmpty: 'Not set (tap Edit to record binder & page)',
+    detailMoreFields: 'More Details (Tags & Notes)',
+    btnAddBack: 'Add Back Side',
+    btnReplaceBack: 'Replace Back',
+    btnExportPhoto: 'Save to Photos',
+    btnEditInfo: 'Edit',
+    btnSaveChanges: 'Save Changes ♡',
+    btnDeleteCheki: 'Delete Item',
+    confirmDelete: 'Delete this Cheki from your local vault?',
+
+    eventsTitle: 'Events',
+    eventsSub: 'Upcoming shows & Ticket Wallet',
+    eventsTabList: 'Events',
+    eventsTabWallet: 'Tickets',
+    eventsAddBtn: 'Add Event',
+    eventsUpcoming: 'Upcoming ✦',
+    eventsPast: 'Past Records ♡',
+    eventsEmptyTitle: 'No events yet',
+    eventsEmptyDesc: 'Track upcoming lives and cheki events so you never miss a date ♡',
+    walletBubble: 'Track cheki tickets & points — tap + / − one-handed at the venue ♡',
+    walletAddBtn: 'Add Ticket',
+    walletEmptyTitle: 'Ticket wallet is empty',
+    walletEmptyDesc: 'Add cheki tickets, sign tickets, or point cards to check balances offline.',
+    walletExpires: 'Exp',
+    walletNoExpiry: 'No expiry',
+    walletRecentLog: (d) => (d > 0 ? `Last +${d}` : `Last ${d}`),
+
+    memoriesTitle: 'Memories',
+    memoriesSub: 'Every day of oshikatsu, kept forever ♡',
+    memoriesHeroLabel: 'Oshikatsu Recap',
+    memoriesHeroSummary: (count, days) => `${count} Chekis across ${days} memorable days ♡`,
+    periodAll: 'All',
+    periodYear: 'Year',
+    periodMonth: 'Month',
+    kpiTotal: 'Total',
+    kpiMembers: 'Members',
+    kpiEvents: 'Events',
+    kpiDays: 'Days',
+    sectionMemberRank: 'Members (tap for timeline)',
+    sectionMonthlyTrend: 'Monthly Trend',
+    sectionShareStudio: 'Share Studio',
+    privacyAutoMasked: 'Private notes, costs & exact venues are auto-hidden ♡',
+    fieldHashtags: 'Hashtags',
+    btnGenShareCard: 'Generate Stats Share Card',
+    btnGenWallpaper: 'Generate Lock Screen Wallpaper',
+    milestoneFirst: 'First Met #1',
+    milestoneNth: (n) => `Milestone #${n}`,
+    timelineTitle: (name) => `${name} Timeline`,
+    firstMetLabel: 'First Met',
+    latestMetLabel: 'Latest',
+    shareCardTitle: 'My Cheki Memories',
+    generatingImage: 'Rendering high-res…',
+    statsEmptyHint: 'Save Chekis to your vault to unlock stats, member timelines, and wallpapers ♡',
+
+    meTitle: 'Me',
+    meSub: 'Backup, language & settings',
+    meBubble: 'Your vault is safe! Export a ZIP backup anytime ♡',
+    backupTitle: 'Local Storage & Backup',
+    storageUsed: (mb) => `Local storage used: ${mb} MB`,
+    storagePersisted: 'Persistent storage: ON ✓',
+    storageNotPersisted: 'Add to Home Screen (PWA) to protect local data',
+    iosPwaHint: 'On iPhone, tap Safari Share → "Add to Home Screen" for full offline access.',
+    btnExportZip: 'Export Full ZIP Backup',
+    btnImportZip: 'Restore from ZIP',
+    backupImported: (n) => `Restored ${n} Chekis ♡`,
+    settingsSection: 'Preferences',
+    settingLanguage: 'Language',
+    settingMascot: 'Mascot Visibility',
+    mascotNormal: 'Always with you',
+    mascotLess: 'Subtle (no bubbles)',
+    mascotCalm: 'Calm (hidden)',
+    settingAutoCapture: 'Camera Auto Capture',
+    plannedBudgetTitle: 'Private Spending & Goals',
+    plannedBadge: 'Planned',
+    plannedBudgetDesc: 'Masked amounts, auto Cheki cost tracking, monthly budget & birthday fund (optional module).',
   },
 };

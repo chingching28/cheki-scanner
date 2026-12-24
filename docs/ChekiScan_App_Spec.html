@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <title>ChekiScan — App 完整功能規格與介面流程書</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      font-family: "PingFang HK", "PingFang TC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .hero {
+      background: linear-gradient(135deg, #090d1f 0%, #131936 55%, #2a1236 100%);
+      color: #ffffff;
+      padding: 24px 26px;
+      border-radius: 16px;
+      margin-bottom: 18px;
+    }
+    .hero-badge {
+      display: inline-block;
+      background: rgba(236, 72, 153, 0.22);
+      color: #f472b6;
+      border: 1px solid rgba(244, 114, 182, 0.4);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0 0 6px 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 11.5px;
+    }
+    .hero-meta {
+      margin-top: 12px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .hero-meta span {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 3px 9px;
+      border-radius: 8px;
+      color: #e2e8f0;
+    }
+    h2 {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 18px 0 10px 0;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #ec4899;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      break-after: avoid;
+    }
+    .tokens-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .swatch {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f8fafc;
+    }
+    .swatch-color {
+      height: 30px;
+      width: 100%;
+    }
+    .swatch-info {
+      padding: 5px 7px;
+      font-size: 9.5px;
+    }
+    .swatch-name {
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .swatch-hex {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #64748b;
+      font-size: 9px;
+    }
+    .principles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .principle-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .principle-box strong {
+      display: block;
+      font-size: 10.5px;
+      color: #0f172a;
+      margin-bottom: 2px;
+    }
+    .principle-box span {
+      font-size: 9.8px;
+      color: #475569;
+    }
+    .flow-wrap {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 16px;
+      break-inside: avoid;
+    }
+    .screens-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .screen-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+    .screen-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .screen-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .pill {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill-done {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .pill-plan {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .screen-card ul {
+      margin: 0;
+      padding-left: 14px;
+    }
+    .screen-card li {
+      margin-bottom: 3px;
+      color: #334155;
+      font-size: 10px;
+    }
+    .screen-card li strong {
+      color: #0f172a;
+    }
+    .footer-note {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #fdf2f8;
+      border: 1px solid #fbcfe8;
+      color: #831843;
+      font-size: 10px;
+      break-inside: avoid;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <div class="hero-badge">✦ CHEKISCAN PRODUCT &amp; UI SPECIFICATION</div>
+    <h1>ChekiScan — 拍立得 AI 自動掃瞄與推活相簿 App</h1>
+    <p>純本地離線 PWA / 原生 App 完整功能規格、資訊架構、操作流程與逐頁介面設計藍圖</p>
+    <div class="hero-meta">
+      <span>Local-First 100% 離線可用</span>
+      <span>Instax Mini / Square / Wide</span>
+      <span>ONNX AI + WebGL2 GPU 處理</span>
+      <span>三語介面：繁中 / 日本語 / EN</span>
+    </div>
+  </div>
+
+  <h2>1. 設計系統與視覺規範（Design Tokens）</h2>
+  <div class="tokens-grid">
+    <div class="swatch">
+      <div class="swatch-color" style="background:#020617"></div>
+      <div class="swatch-info"><div class="swatch-name">主背景</div><div class="swatch-hex">#020617</div></div>
+    </div>
+    <div class="swatch">
+      <div class="swatch-color" style="background:#0f172a"></div>
+      <div class="swatch-info"><div class="swatch-name">卡片 / 面板</div><div class="swatch-hex">#0F172A</div></div>
+    </div>
+    <div class="swatch">
+      <div class="swatch-color" style="background:#ec4899"></div>
+      <div class="swatch-info"><div class="swatch-name">主強調粉紅</div><div class="swatch-hex">#EC4899</div></div>
+    </div>
+    <div class="swatch">
+      <div class="swatch-color" style="background:#38bdf8"></div>
+      <div class="swatch-info"><div class="swatch-name">輔助冰藍</div><div class="swatch-hex">#38BDF8</div></div>
+    </div>
+    <div class="swatch">
+      <div class="swatch-color" style="background:#10b981"></div>
+      <div class="swatch-info"><div class="swatch-name">狀態 / 離線綠</div><div class="swatch-hex">#10B981</div></div>
+    </div>
+    <div class="swatch">
+      <div class="swatch-color" style="background:#ffffff; border-bottom:1px solid #e2e8f0"></div>
+      <div class="swatch-info"><div class="swatch-name">拍立得白框</div><div class="swatch-hex">#FFFFFF</div></div>
+    </div>
+  </div>
+
+  <div class="principles">
+    <div class="principle-box">
+      <strong>Dark-First 拍立得美學</strong>
+      <span>深色夜感介面突出白色拍立得邊框與相片色彩，低光 Live House 場館使用不刺眼。</span>
+    </div>
+    <div class="principle-box">
+      <strong>Mobile-First 單手友善</strong>
+      <span>主要操作與滑桿集中於下半部拇指區，適配 iOS/Android 安全區（safe-area）全螢幕 PWA。</span>
+    </div>
+    <div class="principle-box">
+      <strong>預設私密與零負擔</strong>
+      <span>所有相片僅存本機；分享圖自動遮罩私人備註、金額與詳細地址；支援繁中/日文/英文。</span>
+    </div>
+  </div>
+
+  <h2>2. 整體資訊架構與操作流程（User Flow）</h2>
+  <div class="flow-wrap">
+    <svg viewBox="0 0 800 320" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="PingFang HK, -apple-system, sans-serif">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+        </marker>
+      </defs>
+
+      <!-- Bottom Nav Bar Box -->
+      <rect x="14" y="12" width="772" height="40" rx="10" fill="#0f172a"/>
+      <text x="115" y="36" fill="#f472b6" font-size="11" font-weight="700" text-anchor="middle">Tab 1：📷 掃瞄 Scan</text>
+      <text x="325" y="36" fill="#38bdf8" font-size="11" font-weight="700" text-anchor="middle">Tab 2：🖼️ 相簿 Album</text>
+      <text x="530" y="36" fill="#34d399" font-size="11" font-weight="700" text-anchor="middle">Tab 3：📊 統計 Stats</text>
+      <text x="705" y="36" fill="#fbbf24" font-size="11" font-weight="700" text-anchor="middle">Tab 4：💰 記帳 (規劃)</text>
+
+      <!-- Column 1: Scan Flow -->
+      <line x1="115" y1="52" x2="115" y2="74" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="20" y="76" width="190" height="44" rx="8" fill="#ffffff" stroke="#ec4899" stroke-width="1.5"/>
+      <text x="115" y="95" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">1. 實時鏡頭 / 相簿多選</text>
+      <text x="115" y="110" fill="#64748b" font-size="9" text-anchor="middle">1×-3× 變焦・自動影相・批次匯入</text>
+
+      <line x1="115" y1="120" x2="115" y2="142" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="20" y="144" width="190" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="115" y="163" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">2. 四邊角點微調頁</text>
+      <text x="115" y="178" fill="#64748b" font-size="9" text-anchor="middle">4點拖拉 + 2.5×放大鏡 + 規格切換</text>
+
+      <line x1="115" y1="188" x2="115" y2="210" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="20" y="212" width="190" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="115" y="231" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">3. 拉直與拍立得調色</text>
+      <text x="115" y="246" fill="#64748b" font-size="9" text-anchor="middle">白邊/純相片・白邊WB・風格預設</text>
+
+      <line x1="115" y1="256" x2="115" y2="274" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="20" y="276" width="190" height="36" rx="8" fill="#fdf2f8" stroke="#ec4899" stroke-width="1.5"/>
+      <text x="115" y="298" fill="#9d174d" font-size="10" font-weight="700" text-anchor="middle">4. 掃瞄佇列 → 存入相簿 / 匯出</text>
+
+      <!-- Arrow from Queue to Album -->
+      <path d="M 210 294 L 245 294 L 245 98 L 256 98" fill="none" stroke="#ec4899" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arrow)"/>
+
+      <!-- Column 2: Album Flow -->
+      <line x1="345" y1="52" x2="345" y2="74" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="258" y="76" width="174" height="52" rx="8" fill="#ffffff" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="345" y="96" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">6. 永久本地相簿 (IDB)</text>
+      <text x="345" y="111" fill="#64748b" font-size="9" text-anchor="middle">格仔 / 月曆檢視・成員與最愛篩選</text>
+      <text x="345" y="122" fill="#64748b" font-size="9" text-anchor="middle">即時搜尋・批次分類</text>
+
+      <line x1="345" y1="128" x2="345" y2="152" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="258" y="154" width="174" height="52" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="345" y="174" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">7. 詳情與正反面翻轉</text>
+      <text x="345" y="189" fill="#64748b" font-size="9" text-anchor="middle">補掃背面簽名・翻轉檢視</text>
+      <text x="345" y="200" fill="#64748b" font-size="9" text-anchor="middle">編輯資料・存系統相簿・刪除</text>
+
+      <line x1="345" y1="206" x2="345" y2="230" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="258" y="232" width="174" height="44" rx="8" fill="#f0fdf4" stroke="#10b981" stroke-width="1.5"/>
+      <text x="345" y="251" fill="#065f46" font-size="10" font-weight="700" text-anchor="middle">10. 空間與 ZIP 備份還原</text>
+      <text x="345" y="266" fill="#047857" font-size="9" text-anchor="middle">一鍵打包換機・持久化保護</text>
+
+      <!-- Column 3: Stats Flow -->
+      <line x1="538" y1="52" x2="538" y2="74" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="454" y="76" width="168" height="52" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+      <text x="538" y="96" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">8. 推活統計儀表板</text>
+      <text x="538" y="111" fill="#64748b" font-size="9" text-anchor="middle">全部/今年/本月・KPI 總覽</text>
+      <text x="538" y="122" fill="#64748b" font-size="9" text-anchor="middle">成員排行榜・月度趨勢圖</text>
+
+      <line x1="538" y1="128" x2="538" y2="152" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="454" y="154" width="168" height="52" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="538" y="174" fill="#0f172a" font-size="10.5" font-weight="700" text-anchor="middle">8b. 成員時間線里程碑</text>
+      <text x="538" y="189" fill="#64748b" font-size="9" text-anchor="middle">首次見面 #1 / #10 / #50 / #100</text>
+      <text x="538" y="200" fill="#64748b" font-size="9" text-anchor="middle">一鍵生成該成員專屬桌布</text>
+
+      <line x1="538" y1="206" x2="538" y2="230" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <rect x="454" y="232" width="168" height="44" rx="8" fill="#fdf2f8" stroke="#ec4899" stroke-width="1.5"/>
+      <text x="538" y="251" fill="#9d174d" font-size="10" font-weight="700" text-anchor="middle">9. 分享圖 &amp; 鎖屏桌布工坊</text>
+      <text x="538" y="266" fill="#be185d" font-size="9" text-anchor="middle">自動遮敏・自訂 Hashtag</text>
+
+      <!-- Column 4: Budget Flow (Planned) -->
+      <line x1="712" y1="52" x2="712" y2="74" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#arrow)"/>
+      <rect x="642" y="76" width="140" height="84" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,2"/>
+      <text x="712" y="96" fill="#92400e" font-size="10.5" font-weight="700" text-anchor="middle">11. 私密推活帳本</text>
+      <text x="712" y="112" fill="#b45309" font-size="9" text-anchor="middle">• 預設遮罩金額</text>
+      <text x="712" y="126" fill="#b45309" font-size="9" text-anchor="middle">• Cheki 單價自動計費</text>
+      <text x="712" y="140" fill="#b45309" font-size="9" text-anchor="middle">• 門票/交通/周邊分類</text>
+      <text x="712" y="154" fill="#b45309" font-size="9" text-anchor="middle">• 每月預算 &amp; 生日基金</text>
+
+      <rect x="642" y="180" width="140" height="60" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,2"/>
+      <text x="712" y="199" fill="#334155" font-size="10" font-weight="700" text-anchor="middle">品質把關 &amp; 原生</text>
+      <text x="712" y="214" fill="#64748b" font-size="8.8" text-anchor="middle">• 模糊/反光/重複偵測</text>
+      <text x="712" y="228" fill="#64748b" font-size="8.8" text-anchor="middle">• Capacitor iOS/AOS</text>
+    </svg>
+  </div>
+
+  <h2>3. 逐頁介面與元件規格清單（Screen-by-Screen UI Inventory）</h2>
+  <div class="screens-grid">
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 1｜實時鏡頭掃瞄頁（CameraView）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>頂部列</strong>：AI 偵測狀態膠囊、離線就緒徽章、三語切換掣（繁中/日本語/EN）、自動影相開關。</li>
+        <li><strong>中央取景器</strong>：1:1 比例預覽、動態四邊形追蹤框、懸浮變焦膠囊（<code>1× / 1.5× / 2× / 3×</code>，優先硬件變焦）、防手震進度提示。</li>
+        <li><strong>底部操控列</strong>：相簿多選匯入掣、中央大圓快門、已掃佇列縮圖（帶數量紅點）、永久相簿入口。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 2｜四邊角點微調頁（CornerOverlay）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>頂部列</strong>：返回重拍、標題「調整四邊角點」、一鍵重新自動偵測。</li>
+        <li><strong>互動畫布</strong>：4 個大觸控粉紅角點＋連線遮罩；<strong>拖拉時左上角浮現 2.5× 圓形十字準星放大鏡</strong>避免手指遮擋。</li>
+        <li><strong>底部面板</strong>：Instax 相紙規格快切（<code>Mini</code> 預設 / <code>Square</code> / <code>Wide</code>）、重設、主按鈕「拉直並調色」。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 3｜拉直與調色頁（EnhancePanel）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>中央預覽</strong>：WebGL2 60fps 實時透視拉直預覽（無延遲）。</li>
+        <li><strong>快速切換</strong>：<code>保留白邊 / 純相片內框</code>、<code>白邊自動白平衡 開/關</code>、3 款風格預設（自然還原 / 通透人像 / 復古暖調）、規格快切。</li>
+        <li><strong>精細調校</strong>：6 參數滑桿（曝光、對比、色溫、飽和、暗部、銳化）＋「直接儲存」或「完成並加入佇列」。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 4｜本次掃瞄佇列頁（QueueView）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>頂部列</strong>：繼續掃瞄、批次追加匯入、佇列數量、清空掣。</li>
+        <li><strong>卡片清單</strong>：2 欄拉直成品預覽；<strong>點任何卡片先跳去 Screen 2 調整角點</strong>，亦支援單張刪除。</li>
+        <li><strong>底部行動列</strong>：主按鈕「存入永久相簿 (N)」（開 Screen 5）；次按鈕「ZIP 打包」與「一次過儲存全部（iOS Share Sheet）」。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 5｜批次歸類彈窗（SaveToAlbumModal）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>零重複輸入</strong>：填寫一次即批次套用到整批拍立得，並自動儲存至本機 IndexedDB。</li>
+        <li><strong>欄位與快捷鍵</strong>：成員名（附常用成員一撳填入標籤）、團體、活動日期、活動名稱（附常用活動標籤）、場館地點、標籤、對話備註。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 6｜永久本地相簿頁（GalleryView）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>頂部列</strong>：總張數標題、<code>格仔 / 月曆</code> 雙模式切換、備份掣、三語切換。</li>
+        <li><strong>篩選列</strong>：即時搜尋框（搜成員/團體/活動/地點/標籤/備註）＋ 橫向篩選膠囊（全部 / 最愛 / 各成員與張數）。</li>
+        <li><strong>雙檢視模式</strong>：格仔（320px 縮圖 60fps 捲動，帶最愛與背面圖示）；月曆（每日粉紅張數徽章，點日期重溫當日拍立得）。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 7｜詳情與正反面翻轉頁（DetailModal）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>正反面切換</strong>：頂部膠囊切換「正面 / 背面簽名」；補掃背面時自動偵測邊框拉直並配對。</li>
+        <li><strong>資訊與編輯</strong>：完整顯示成員、團體、活動、日期、地點、標籤與對話備註，支援就地編輯、標記最愛、單張匯出系統相簿與刪除。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 8｜推活統計與時間線（StatsView）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>統計儀表板</strong>：支援 <code>全部 / 今年 / 本月</code> 篩選；4 格 KPI 總覽（總數、成員、活動、見面日數）＋ 每月收藏柱狀趨勢圖。</li>
+        <li><strong>成員排行榜與時間線</strong>：點開任何成員即彈出專屬時間線（首次見面、最近一次、<code>#1 / #10 / #25 / #50 / #100</code> 里程碑）。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 9｜分享圖與桌布工坊（Share Studio）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>預設私密保護</strong>：醒目綠色提示「自動隱藏私人備註、金額與詳細定位」，自訂 Hashtag。</li>
+        <li><strong>兩種高清輸出</strong>：① <code>1080×1350</code> 霓虹統計分享卡（IG/X）；② <code>1170×2532</code> iPhone 鎖屏 9 格微傾拍立得桌布（頂部留白避開時鐘）。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-header">
+        <span class="screen-title">Screen 10｜備份與儲存抽屜（Backup Drawer）</span>
+        <span class="pill pill-done">已實作</span>
+      </div>
+      <ul>
+        <li><strong>本機空間狀態</strong>：顯示 IndexedDB 已用容量（MB）、持久化權限狀態、iPhone「加入主畫面 (PWA)」離線指引。</li>
+        <li><strong>換機無痛備份</strong>：「一鍵匯出完整備份 (.zip)」與「從備份檔還原 (.zip)」（含正反面原圖與完整分類資料）。</li>
+      </ul>
+    </div>
+
+    <div class="screen-card" style="grid-column: span 2;">
+      <div class="screen-header">
+        <span class="screen-title">Screen 11｜推活私密財務、品質把關與原生升級（下一階段規劃）</span>
+        <span class="pill pill-plan">規劃中</span>
+      </div>
+      <ul>
+        <li><strong>推活財務與目標（Milestone 3B）</strong>：可開關模組、預設金額遮罩（👁️ <code>HK$ ****</code>）；設定 Cheki 單價於存入時自動計費；門票／交通／住宿／周邊分類記帳；每月預算進度條與「生日祭基金」儲蓄目標。</li>
+        <li><strong>掃瞄品質把關（Milestone 3C）</strong>：即時模糊（Laplacian）、膠面反光過曝提醒、相簿重複拍立得偵測（pHash）。</li>
+        <li><strong>Capacitor 原生 App（Milestone 4）</strong>：打包成 iOS / Android 正式 App，解鎖「只問一次相機權限」、「靜默寫入系統指定相簿資料夾」及「iOS 鎖屏／主畫面 Widget」。</li>
+      </ul>
+    </div>
+
+  </div>
+
+  <div class="footer-note">
+    <strong>給 UI 設計師 / AI 介面生成工具嘅使用備註：</strong>本規格涵蓋 11 個核心畫面與完整狀態流轉。設計時請維持一致的深色毛玻璃卡片風格、大圓角（<code>16px–24px</code>）、高對比白框拍立得展示區，以及底部 3–4 Tab 單手導覽列。
+  </div>
+</body>
+</html>

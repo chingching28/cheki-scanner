@@ -1,11 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, Maximize2, RotateCcw, Sparkles, Undo2 } from 'lucide-react';
+import { Mascot } from '../../components/Mascot';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { Point2D, Quad, getDefaultQuad } from '../../engine/homography';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { detectorClient } from '../../workers/detectorClient';
+
+const FULL_FRAME_QUAD: Quad = [
+  { x: 0.01, y: 0.01 },
+  { x: 0.99, y: 0.01 },
+  { x: 0.99, y: 0.99 },
+  { x: 0.01, y: 0.99 },
+];
 
 export const CornerOverlay: React.FC = () => {
   const { t } = useT();
@@ -22,7 +30,11 @@ export const CornerOverlay: React.FC = () => {
   const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const [redetecting, setRedetecting] = useState(false);
-  const [lastDebug, setLastDebug] = useState<string>('');
+  const [history, setHistory] = useState<Quad[]>([]);
+
+  const pushHistory = (q: Quad) => {
+    setHistory((prev) => [...prev.slice(-15), q]);
+  };
 
   // Draw 2.5x magnifying loupe when dragging a corner
   useEffect(() => {
@@ -41,13 +53,12 @@ export const CornerOverlay: React.FC = () => {
     const sx = pt.x * img.naturalWidth - srcRadius;
     const sy = pt.y * img.naturalHeight - srcRadius;
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#33262b';
     ctx.fillRect(0, 0, size, size);
     ctx.drawImage(img, sx, sy, srcRadius * 2, srcRadius * 2, 0, 0, size, size);
 
-    // Crosshair
-    ctx.strokeStyle = '#ec4899';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ff7aa8';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(size / 2 - 14, size / 2);
     ctx.lineTo(size / 2 + 14, size / 2);
@@ -56,9 +67,7 @@ export const CornerOverlay: React.FC = () => {
     ctx.stroke();
   }, [draggingIdx, item]);
 
-  if (!item) {
-    return null;
-  }
+  if (!item) return null;
 
   const updatePointFromClient = (idx: number, clientX: number, clientY: number) => {
     const img = imgRef.current;
@@ -79,21 +88,26 @@ export const CornerOverlay: React.FC = () => {
   };
 
   const handlePointerUp = () => {
-    if (draggingIdx !== null) {
-      setDraggingIdx(null);
-    }
+    if (draggingIdx !== null) setDraggingIdx(null);
   };
 
   const handleRedetect = async () => {
     if (!imgRef.current) return;
+    pushHistory(item.quad);
     setRedetecting(true);
     try {
       const res = await detectorClient.detectFromSource(imgRef.current, 320);
-      setLastDebug(`${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`);
       updateActiveQuad(res.detected ? res.quad : getDefaultQuad());
     } finally {
       setRedetecting(false);
     }
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    const prev = history[history.length - 1];
+    setHistory((h) => h.slice(0, -1));
+    updateActiveQuad(prev);
   };
 
   const handleProceedToEnhance = () => {
@@ -108,46 +122,52 @@ export const CornerOverlay: React.FC = () => {
 
   return (
     <div
-      className="flex h-full w-full flex-col bg-slate-950 select-none"
+      className="flex h-full w-full flex-col select-none"
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
     >
       {/* Header */}
-      <div className="safe-top flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <button
-          type="button"
-          onClick={() => setScreen('camera')}
-          className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
-        >
-          <ArrowLeft className="h-4 w-4" />
+      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
+        <button type="button" onClick={() => setScreen('camera')} className="back">
+          <ChevronLeft className="h-4 w-4" />
           <span>{t.btnRetake}</span>
         </button>
 
-        <span className="text-sm font-semibold text-white">{t.titleAdjustCorners}</span>
+        <span className="round text-[16px] font-black text-[var(--ink)]">
+          {t.titleAdjustCorners}
+        </span>
 
         <button
           type="button"
           onClick={handleRedetect}
           disabled={redetecting}
-          className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-pink-300 border border-pink-500/30"
+          className="chip pink on min-h-[36px] px-3 py-1 text-xs"
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{redetecting ? t.btnRedetecting : t.btnRedetect}</span>
         </button>
       </div>
 
-      {/* Image + Draggable Quad Stage */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden p-5">
-        {/* Floating Magnifying Loupe */}
+      {/* Mascot Tip */}
+      <div className="mx-auto w-full max-w-md px-4 pt-2.5">
+        <div className="mascot-row">
+          <Mascot pose="celebrate" size={46} />
+          <div className="bubble tail-left text-[12px]">{t.cornerBubble}</div>
+        </div>
+      </div>
+
+      {/* Dark Stage + Draggable Quad */}
+      <div className="relative mx-4 my-2.5 flex flex-1 items-center justify-center overflow-hidden rounded-[26px] bg-gradient-to-b from-[#50363d] to-[#33262b] p-5">
         {draggingIdx !== null && (
-          <div className="pointer-events-none absolute left-4 top-4 z-30 flex flex-col items-center gap-1">
+          <div className="pointer-events-none absolute left-3 top-3 z-30 flex flex-col items-center gap-1">
             <canvas
               ref={loupeCanvasRef}
-              className="h-28 w-28 rounded-full border-2 border-pink-400 shadow-2xl shadow-black"
+              className="h-28 w-28 rounded-full border-4 border-white shadow-2xl"
             />
-            <span className="rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-medium text-pink-300">
-              {t.cornerLabels[draggingIdx]}{t.cornerSuffix}
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-[var(--pink-deep)] shadow">
+              {t.cornerLabels[draggingIdx]}
+              {t.cornerSuffix}
             </span>
           </div>
         )}
@@ -158,10 +178,9 @@ export const CornerOverlay: React.FC = () => {
             src={item.sourceUrl}
             alt="source cheki"
             draggable={false}
-            className="block max-h-[62vh] max-w-full rounded-lg object-contain"
+            className="block max-h-[52vh] max-w-full rounded-xl object-contain"
           />
 
-          {/* SVG Quad Lines */}
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
@@ -169,75 +188,92 @@ export const CornerOverlay: React.FC = () => {
           >
             <polygon
               points={quadPoints}
-              fill="rgba(236, 72, 153, 0.14)"
-              stroke="#ec4899"
-              strokeWidth="2"
+              fill="rgba(125, 240, 205, 0.16)"
+              stroke="#7df0cd"
+              strokeWidth="2.5"
+              strokeDasharray="6 4"
               vectorEffect="non-scaling-stroke"
             />
           </svg>
 
-          {/* 4 Draggable Corner Handles */}
           {item.quad.map((pt, idx) => (
             <button
               key={idx}
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
+                pushHistory(item.quad);
                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                 setDraggingIdx(idx);
               }}
-              style={{
-                left: `${pt.x * 100}%`,
-                top: `${pt.y * 100}%`,
-              }}
+              style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}
               aria-label={t.cornerLabels[idx]}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full touch-none transition-transform ${
+              className={`absolute -translate-x-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full touch-none transition-transform ${
                 draggingIdx === idx ? 'scale-125' : ''
               }`}
             >
-              <span className="h-5 w-5 rounded-full border-2 border-white bg-pink-500 shadow-lg shadow-black/60" />
+              <span className="h-6 w-6 rounded-full border-[4px] border-[var(--pink-deep)] bg-white shadow-lg" />
             </button>
           ))}
         </div>
       </div>
 
-      {/* Format Selector & Confirm Bar */}
-      <div className="safe-bottom space-y-3 bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-400">{t.labelFilmFormat}</span>
-          <div className="flex gap-1.5">
-            {INSTAX_FORMAT_LIST.map((spec) => (
+      {/* Bottom Controls */}
+      <div className="safe-bottom space-y-3 border-t-2 border-dashed border-[var(--line)] bg-white px-4 pt-3 pb-3">
+        <div className="mx-auto max-w-md space-y-2.5">
+          {/* Format & Safety-Net Tools */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              {INSTAX_FORMAT_LIST.map((spec) => (
+                <button
+                  key={spec.id}
+                  type="button"
+                  onClick={() => updateActiveFormat(spec.id)}
+                  className={`chip min-h-[36px] px-3 py-1 text-xs ${
+                    item.formatId === spec.id ? 'on' : ''
+                  }`}
+                >
+                  {spec.shortLabel}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-1.5">
               <button
-                key={spec.id}
                 type="button"
-                onClick={() => updateActiveFormat(spec.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  item.formatId === spec.id
-                    ? 'bg-pink-500 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
+                disabled={history.length === 0}
+                onClick={handleUndo}
+                className="chip min-h-[36px] px-2.5 py-1 text-xs disabled:opacity-40"
               >
-                {spec.shortLabel}
+                <Undo2 className="h-3.5 w-3.5" />
+                <span>{t.btnUndo}</span>
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => {
+                  pushHistory(item.quad);
+                  updateActiveQuad(FULL_FRAME_QUAD);
+                }}
+                className="chip min-h-[36px] px-2.5 py-1 text-xs"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>{t.btnUseOriginal}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  pushHistory(item.quad);
+                  updateActiveQuad(getDefaultQuad());
+                }}
+                aria-label={t.btnReset}
+                className="chip min-h-[36px] px-2.5 py-1 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => updateActiveQuad(getDefaultQuad())}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 active:scale-95 transition"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>{t.btnReset}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleProceedToEnhance}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition"
-          >
+          <button type="button" onClick={handleProceedToEnhance} className="btn">
             <Check className="h-4 w-4" />
             <span>{t.btnDeskewAndEnhance}</span>
           </button>

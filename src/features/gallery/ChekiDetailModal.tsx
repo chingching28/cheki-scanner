@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Calendar,
+  ChevronLeft,
   Download,
   Edit3,
   Heart,
@@ -8,12 +8,10 @@ import {
   Loader2,
   MapPin,
   RotateCw,
-  Tag,
   Trash2,
-  Users,
-  X,
 } from 'lucide-react';
-import { ChekiRecord } from '../../db/chekiDb';
+import { Mascot } from '../../components/Mascot';
+import { ChekiRecord, ChekiStatus } from '../../db/chekiDb';
 import { chekiRepository } from '../../db/chekiRepository';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { getDefaultQuad } from '../../engine/homography';
@@ -45,11 +43,13 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
 
   const [editing, setEditing] = useState(false);
   const [isFavorite, setIsFavorite] = useState(record.isFavorite);
+  const [status, setStatus] = useState<ChekiStatus>(record.status ?? 'have');
   const [memberName, setMemberName] = useState(record.memberName);
   const [groupName, setGroupName] = useState(record.groupName);
   const [eventName, setEventName] = useState(record.eventName);
   const [eventDate, setEventDate] = useState(record.eventDate);
   const [location, setLocation] = useState(record.location);
+  const [storageLocation, setStorageLocation] = useState(record.storageLocation ?? '');
   const [tagsRaw, setTagsRaw] = useState(record.tags.join(', '));
   const [memo, setMemo] = useState(record.memo);
 
@@ -94,6 +94,8 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       eventName: eventName.trim(),
       eventDate,
       location: location.trim(),
+      storageLocation: storageLocation.trim(),
+      status,
       tags,
       memo: memo.trim(),
     });
@@ -113,7 +115,6 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
         el.onerror = reject;
         el.src = tempUrl;
       });
-      // Auto-detect & deskew back side of the Cheki!
       const det = await detectorClient.detectFromSource(img, 320);
       const quad = det.detected ? det.quad : getDefaultQuad();
       const wbGains = computeWhiteBorderAWB(img, quad, record.formatId);
@@ -154,230 +155,279 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-md">
-      {/* Top Bar */}
-      <div className="safe-top flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full bg-slate-900 p-2 text-slate-300 border border-white/10"
-        >
-          <X className="h-5 w-5" />
-        </button>
+  const statusLabel =
+    status === 'want' ? t.statusWant : status === 'dup' ? t.statusDup : t.statusHave;
 
-        <div className="flex items-center gap-1 rounded-full bg-slate-900 p-1 border border-white/10">
-          <button
-            type="button"
-            onClick={() => setShowBack(false)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-              !showBack ? 'bg-pink-500 text-white' : 'text-slate-400'
-            }`}
-          >
-            {t.detailFront}
-          </button>
-          <button
-            type="button"
-            onClick={() => (backUrl ? setShowBack(true) : backInputRef.current?.click())}
-            className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
-              showBack ? 'bg-pink-500 text-white' : 'text-slate-400'
-            }`}
-          >
-            <RotateCw className="h-3 w-3" />
-            <span>{backUrl ? t.detailBack : t.btnAddBack}</span>
-          </button>
-        </div>
+  return (
+    <div className="app-bg fixed inset-0 z-50 flex flex-col">
+      {/* Top Bar */}
+      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
+        <button type="button" onClick={onClose} className="back">
+          <ChevronLeft className="h-4 w-4" />
+          <span>{t.detailBackBtn}</span>
+        </button>
 
         <button
           type="button"
           onClick={handleToggleFavorite}
-          className="rounded-full bg-slate-900 p-2 border border-white/10"
+          aria-label={t.filterFavorites}
+          className="iconbtn"
         >
           <Heart
             className={`h-5 w-5 transition ${
-              isFavorite ? 'fill-pink-500 text-pink-500' : 'text-slate-400'
+              isFavorite ? 'fill-[var(--pink-deep)] text-[var(--pink-deep)]' : 'text-[var(--muted)]'
             }`}
           />
         </button>
       </div>
 
-      {/* Main Image Stage */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden p-5">
-        {uploadingBack ? (
-          <div className="flex flex-col items-center gap-2 text-slate-300">
-            <Loader2 className="h-8 w-8 animate-spin text-pink-400" />
-            <span className="text-xs">{t.btnRendering}</span>
+      {/* Scrollable Detail Content */}
+      <div className="safe-bottom scroll-area flex-1 overflow-y-auto px-[18px] pb-8 pt-4">
+        <div className="mx-auto max-w-md space-y-3.5">
+          {/* Large Framed Cheki */}
+          <div className="flex min-h-[300px] items-center justify-center rounded-[28px] border-4 border-white bg-[var(--panel2)] p-3 shadow-[0_12px_26px_rgba(70,48,58,0.14)]">
+            {uploadingBack ? (
+              <div className="flex flex-col items-center gap-2">
+                <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
+                <span className="text-xs font-bold text-[var(--muted)]">{t.btnRendering}</span>
+              </div>
+            ) : showBack && backUrl ? (
+              <img
+                src={backUrl}
+                alt="cheki back"
+                className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
+              />
+            ) : frontUrl ? (
+              <img
+                src={frontUrl}
+                alt="cheki front"
+                className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
+              />
+            ) : (
+              <Loader2 className="h-7 w-7 animate-spin text-[var(--muted)]" />
+            )}
           </div>
-        ) : showBack && backUrl ? (
-          <img
-            src={backUrl}
-            alt="cheki back"
-            className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
-          />
-        ) : frontUrl ? (
-          <img
-            src={frontUrl}
-            alt="cheki front"
-            className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
-          />
-        ) : (
-          <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
-        )}
-      </div>
 
-      {/* Bottom Info or Edit Sheet */}
-      <div className="safe-bottom bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
-        {editing ? (
-          <form onSubmit={handleSaveMeta} className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={memberName}
-                onChange={(e) => setMemberName(e.target.value)}
-                placeholder={t.fieldMember}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
-              <input
-                type="text"
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                placeholder={t.fieldGroup}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
+          {/* Front / Back Toggle */}
+          <div className="seg">
+            <button
+              type="button"
+              onClick={() => setShowBack(false)}
+              className={!showBack ? 'on' : ''}
+            >
+              {t.detailFront}
+            </button>
+            <button
+              type="button"
+              onClick={() => (backUrl ? setShowBack(true) : backInputRef.current?.click())}
+              className={showBack ? 'on' : ''}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>{backUrl ? t.detailBack : t.btnAddBack}</span>
+            </button>
+          </div>
+
+          {/* Status & Format Pills */}
+          <div className="flex items-center gap-2">
+            <span
+              className={`pill ${
+                status === 'want' ? 'butter' : status === 'dup' ? '' : 'mint'
+              }`}
+            >
+              {statusLabel}
+            </span>
+            <span className="pill peach uppercase">{record.formatId}</span>
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              className="ml-auto inline-flex items-center gap-1 text-xs font-black text-[var(--pink-deep)]"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span>{t.btnEditInfo}</span>
+            </button>
+          </div>
+
+          {/* Highlighted Physical Storage Location Box */}
+          <div className="note-box mint flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[var(--mint)] shadow-sm">
+              <MapPin className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <b className="block text-[14.5px] font-black text-[var(--ink)]">
+                {storageLocation || t.detailStorageTitle}
+              </b>
+              <span className="block text-[12px] font-semibold text-[var(--muted)]">
+                {storageLocation ? t.detailStorageTitle : t.detailStorageEmpty}
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={eventName}
-                onChange={(e) => setEventName(e.target.value)}
-                placeholder={t.fieldEvent}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
-              <input
-                type="date"
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder={t.fieldLocation}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
-              <input
-                type="text"
-                value={tagsRaw}
-                onChange={(e) => setTagsRaw(e.target.value)}
-                placeholder={t.fieldTags}
-                className="rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-              />
-            </div>
-            <textarea
-              rows={2}
-              value={memo}
-              onChange={(e) => setMemo(e.target.value)}
-              placeholder={t.fieldMemo}
-              className="w-full rounded-xl bg-slate-950 px-3 py-2 text-xs text-white border border-white/10"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className="rounded-xl bg-slate-800 px-4 py-2 text-xs text-slate-300"
-              >
-                {t.btnCancel}
-              </button>
-              <button
-                type="submit"
-                className="flex-1 rounded-xl bg-pink-500 py-2 text-xs font-semibold text-white"
-              >
-                {t.btnSaveChanges}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-white">
-                  {memberName || eventName || eventDate}
-                </h3>
-                <span className="flex items-center gap-1 text-xs text-slate-400">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {eventDate}
-                </span>
+            <Mascot pose="guide" size={44} />
+          </div>
+
+          {editing ? (
+            <form onSubmit={handleSaveMeta} className="card space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={memberName}
+                  onChange={(e) => setMemberName(e.target.value)}
+                  placeholder={t.fieldMember}
+                  className="input"
+                />
+                <input
+                  type="text"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  placeholder={t.fieldGroup}
+                  className="input"
+                />
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-                {groupName && (
-                  <span className="flex items-center gap-1">
-                    <Users className="h-3 w-3" /> {groupName}
-                  </span>
-                )}
-                {eventName && memberName && <span>{eventName}</span>}
-                {location && (
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3 w-3" /> {location}
-                  </span>
-                )}
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                  placeholder={t.fieldEvent}
+                  className="input"
+                />
+                <input
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="input"
+                />
               </div>
-              {record.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {record.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="flex items-center gap-0.5 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-pink-200"
-                    >
-                      <Tag className="h-2.5 w-2.5" />
-                      {tag}
-                    </span>
-                  ))}
+              <input
+                type="text"
+                value={storageLocation}
+                onChange={(e) => setStorageLocation(e.target.value)}
+                placeholder={t.fieldStorageLocPlaceholder}
+                className="input"
+              />
+              <div className="chips">
+                {(['have', 'want', 'dup'] as ChekiStatus[]).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatus(st)}
+                    className={`chip pink min-h-[34px] px-3 py-0.5 text-xs ${
+                      status === st ? 'on' : ''
+                    }`}
+                  >
+                    {st === 'have' ? t.statusHave : st === 'want' ? t.statusWant : t.statusDup}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={t.fieldLocation}
+                  className="input"
+                />
+                <input
+                  type="text"
+                  value={tagsRaw}
+                  onChange={(e) => setTagsRaw(e.target.value)}
+                  placeholder={t.fieldTags}
+                  className="input"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                placeholder={t.fieldMemo}
+                className="input"
+              />
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="btn ghost sm w-auto px-4"
+                >
+                  {t.btnCancel}
+                </button>
+                <button type="submit" className="btn sm flex-1">
+                  {t.btnSaveChanges}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {/* Key-Value Rows */}
+              <div className="divide-y-2 divide-dotted divide-[var(--line)] text-[14px]">
+                <div className="flex justify-between py-2.5">
+                  <span className="font-bold text-[var(--muted)]">{t.fieldMember}</span>
+                  <b className="text-right font-black text-[var(--ink)]">
+                    {memberName || '—'}
+                    {groupName ? `（${groupName}）` : ''}
+                  </b>
                 </div>
-              )}
-              {memo && (
-                <p className="pt-1 text-xs text-slate-300 whitespace-pre-wrap">{memo}</p>
-              )}
-            </div>
+                <div className="flex justify-between py-2.5">
+                  <span className="font-bold text-[var(--muted)]">{t.fieldEvent}</span>
+                  <b className="text-right font-black text-[var(--ink)]">
+                    {eventName || '—'}
+                  </b>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <span className="font-bold text-[var(--muted)]">{t.fieldDate}</span>
+                  <b className="text-right font-black text-[var(--ink)]">
+                    {eventDate}
+                    {location ? ` · ${location}` : ''}
+                  </b>
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExport}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-pink-500 py-2.5 text-xs font-semibold text-white"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t.btnExportPhoto}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => backInputRef.current?.click()}
-                className="flex items-center justify-center gap-1 rounded-xl bg-slate-800 px-3 py-2.5 text-xs text-slate-200"
-              >
-                <ImagePlus className="h-3.5 w-3.5" />
-                <span>{backUrl ? t.btnReplaceBack : t.btnAddBack}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                aria-label={t.btnEditInfo}
-                className="rounded-xl bg-slate-800 p-2.5 text-slate-200"
-              >
-                <Edit3 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                aria-label={t.btnDeleteCheki}
-                className="rounded-xl bg-slate-800 p-2.5 text-rose-400"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
+              {/* Collapsible More Details */}
+              {(record.tags.length > 0 || memo) && (
+                <details className="card" open={Boolean(memo)}>
+                  <summary className="cursor-pointer text-[13.5px] font-black text-[var(--ink)]">
+                    {t.detailMoreFields}
+                  </summary>
+                  <div className="mt-2.5 space-y-2 text-[13px]">
+                    {record.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {record.tags.map((tag) => (
+                          <span key={tag} className="pill">
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {memo && (
+                      <p className="whitespace-pre-wrap font-semibold text-[var(--ink)]">
+                        {memo}
+                      </p>
+                    )}
+                  </div>
+                </details>
+              )}
+
+              {/* Actions */}
+              <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => backInputRef.current?.click()}
+                  className="btn ghost sm"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  <span>{backUrl ? t.btnReplaceBack : t.btnAddBack}</span>
+                </button>
+
+                <button type="button" onClick={handleExport} className="btn sm">
+                  <Download className="h-4 w-4" />
+                  <span>{t.btnExportPhoto}</span>
+                </button>
+
+                <button type="button" onClick={handleDelete} className="btn danger sm">
+                  <Trash2 className="h-4 w-4" />
+                  <span>{t.btnDeleteCheki}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       <input

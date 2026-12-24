@@ -12,11 +12,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'models/*.onnx', 'ort/*.wasm', 'ort/*.mjs'],
       manifest: {
-        name: 'ChekiScan — 拍立得自動掃瞄與相簿',
-        short_name: 'ChekiScan',
-        description: '純本地離線 AI 拍立得自動掃瞄、透視拉直與永久相簿管理工具',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        name: '推藏 OshiVault — 拍立得掃瞄與收藏',
+        short_name: '推藏',
+        description: '純本地離線拍立得自動掃瞄、拉直調色、券錢包與推活回憶相簿',
+        theme_color: '#ffffff',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

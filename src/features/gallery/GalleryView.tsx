@@ -1,36 +1,30 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
-  BarChart3,
   Calendar as CalendarIcon,
-  Camera,
   ChevronLeft,
   ChevronRight,
-  Download,
-  Globe,
   Grid,
-  HardDrive,
   Heart,
   Loader2,
   RotateCw,
   Search,
-  ShieldCheck,
-  Upload,
-  X,
 } from 'lucide-react';
-import { ChekiListItem, StorageInfo, chekiRepository } from '../../db/chekiRepository';
-import { LOCALE_LABELS } from '../../i18n/translations';
+import { Mascot } from '../../components/Mascot';
+import { TabBar } from '../../components/TabBar';
+import { ChekiStatus } from '../../db/chekiDb';
+import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
-import { triggerDownload } from '../export/exportImage';
 import { ChekiDetailModal } from './ChekiDetailModal';
 
 interface ThumbCardProps {
   item: ChekiListItem;
   onSelect: () => void;
+  statusLabel: string;
 }
 
-const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect }) => {
+const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect, statusLabel }) => {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,70 +34,67 @@ const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect }) => {
     return () => URL.revokeObjectURL(objectUrl);
   }, [item.thumbBlob]);
 
+  const statusTone =
+    item.status === 'want' ? 'butter' : item.status === 'dup' ? '' : 'mint';
+
   return (
     <button
       type="button"
       onClick={onSelect}
-      className="group relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 border border-white/10 text-left active:scale-[0.98] transition"
+      className="flex flex-col text-left active:scale-[0.98] transition"
     >
-      <div className="relative aspect-[54/86] w-full bg-slate-950 overflow-hidden">
+      <div className="thumb relative aspect-[54/86] w-full overflow-hidden">
         {url && (
           <img
             src={url}
             alt={item.memberName || item.eventName || 'cheki'}
             loading="lazy"
-            className="h-full w-full object-contain"
+            className="h-full w-full object-contain bg-[var(--panel2)]"
           />
         )}
         {item.isFavorite && (
-          <span className="absolute right-2 top-2 rounded-full bg-black/60 p-1">
-            <Heart className="h-3.5 w-3.5 fill-pink-500 text-pink-500" />
+          <span className="absolute right-1.5 top-1.5 rounded-full bg-white/90 p-1 shadow">
+            <Heart className="h-3.5 w-3.5 fill-[var(--pink-deep)] text-[var(--pink-deep)]" />
           </span>
         )}
         {item.hasBack && (
-          <span className="absolute left-2 top-2 rounded-full bg-black/60 p-1 text-sky-300">
+          <span className="absolute left-1.5 top-1.5 rounded-full bg-white/90 p-1 text-[var(--mint)] shadow">
             <RotateCw className="h-3 w-3" />
           </span>
         )}
       </div>
-      <div className="px-2.5 py-2">
-        <p className="truncate text-xs font-semibold text-white">
+      <div className="mt-1.5 px-0.5">
+        <p className="truncate text-[12.5px] font-black text-[var(--ink)]">
           {item.memberName || item.eventName || item.eventDate}
         </p>
-        <p className="truncate text-[10px] text-slate-400">
-          {item.eventDate}
-          {item.eventName && item.memberName ? ` · ${item.eventName}` : ''}
+        <p className="truncate text-[10.5px] font-semibold text-[var(--muted)]">
+          {item.storageLocation || item.eventDate}
         </p>
+        <span className={`pill mt-1 inline-block text-[9.5px] ${statusTone}`}>
+          {statusLabel}
+        </span>
       </div>
     </button>
   );
 };
 
 export const GalleryView: React.FC = () => {
-  const { t, locale, cycleLocale } = useT();
+  const { t } = useT();
   const setScreen = useScanStore((s) => s.setScreen);
 
   const [records, setRecords] = useState<ChekiListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | ChekiStatus | 'fav'>('all');
   const [selectedMember, setSelectedMember] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<ChekiListItem | null>(null);
 
-  // Calendar state
   const [calMonth, setCalMonth] = useState(() => {
     const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() }; // 0-indexed month
+    return { year: d.getFullYear(), month: d.getMonth() };
   });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-
-  // Backup drawer state
-  const [showBackup, setShowBackup] = useState(false);
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [backupMsg, setBackupMsg] = useState<string | null>(null);
-  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -119,34 +110,46 @@ export const GalleryView: React.FC = () => {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => {
-    if (showBackup) {
-      void chekiRepository.getStorageInfo().then(setStorageInfo);
+  const counts = useMemo(() => {
+    let want = 0;
+    let dup = 0;
+    let fav = 0;
+    for (const r of records) {
+      if (r.status === 'want') want++;
+      if (r.status === 'dup') dup++;
+      if (r.isFavorite) fav++;
     }
-  }, [showBackup]);
+    return { total: records.length, want, dup, fav };
+  }, [records]);
 
   const members = useMemo(() => {
-    const counts = new Map<string, number>();
+    const map = new Map<string, number>();
     for (const r of records) {
-      if (r.memberName) counts.set(r.memberName, (counts.get(r.memberName) ?? 0) + 1);
+      if (r.memberName) map.set(r.memberName, (map.get(r.memberName) ?? 0) + 1);
     }
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [records]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((r) => {
-      if (onlyFavorites && !r.isFavorite) return false;
+      const st = r.status ?? 'have';
+      if (statusFilter === 'fav' && !r.isFavorite) return false;
+      if (
+        (statusFilter === 'have' || statusFilter === 'want' || statusFilter === 'dup') &&
+        st !== statusFilter
+      ) {
+        return false;
+      }
       if (selectedMember && r.memberName !== selectedMember) return false;
       if (q) {
-        const hay = `${r.memberName} ${r.groupName} ${r.eventName} ${r.location} ${r.tags.join(' ')} ${r.memo} ${r.eventDate}`.toLowerCase();
+        const hay = `${r.memberName} ${r.groupName} ${r.eventName} ${r.location} ${r.storageLocation ?? ''} ${r.tags.join(' ')} ${r.memo} ${r.eventDate}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [records, onlyFavorites, selectedMember, searchQuery]);
+  }, [records, statusFilter, selectedMember, searchQuery]);
 
-  // Calendar date counts map
   const dateMap = useMemo(() => {
     const map = new Map<string, ChekiListItem[]>();
     for (const r of filteredRecords) {
@@ -179,388 +182,280 @@ export const GalleryView: React.FC = () => {
     setSelectedDate(null);
   };
 
-  const handleExportBackup = async () => {
-    setBackupBusy(true);
-    setBackupMsg(null);
-    try {
-      const blob = await chekiRepository.exportBackupZip();
-      const dateStr = new Date().toISOString().slice(0, 10);
-      triggerDownload(blob, `chekiscan_backup_${dateStr}.zip`);
-    } finally {
-      setBackupBusy(false);
-    }
-  };
-
-  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setBackupBusy(true);
-    setBackupMsg(null);
-    try {
-      const count = await chekiRepository.importBackupZip(file);
-      setBackupMsg(t.backupImported(count));
-      await refresh();
-      const info = await chekiRepository.getStorageInfo();
-      setStorageInfo(info);
-    } catch (err) {
-      setBackupMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBackupBusy(false);
-      e.target.value = '';
-    }
-  };
+  const getStatusLabel = (st?: ChekiStatus) =>
+    st === 'want' ? t.statusWant : st === 'dup' ? t.statusDup : t.statusHave;
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-950">
-      {/* Header */}
-      <div className="safe-top flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
-        <h1 className="text-base font-bold text-white truncate">
-          {t.albumTitle(records.length)}
-        </h1>
+    <div className="flex h-full w-full flex-col">
+      <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-3">
+        <div className="mx-auto max-w-md space-y-3.5">
+          {/* Header */}
+          <div className="p-head">
+            <div>
+              <h1>{t.albumTitle}</h1>
+              <p>{t.albumSub(records.length)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setScreen('me')}
+              aria-label={t.backupTitle}
+              className="iconbtn"
+            >
+              <Archive className="h-5 w-5" />
+            </button>
+          </div>
 
-        <div className="flex items-center gap-1.5">
-          <div className="flex rounded-full bg-slate-900 p-0.5 border border-white/10">
+          {/* Mascot Greeting */}
+          <div className="mascot-row">
+            <Mascot pose="search" size={54} />
+            <div className="bubble tail-left text-[12.5px]">{t.albumBubble}</div>
+          </div>
+
+          {/* Grid / Calendar Segmented Control */}
+          <div className="seg" role="group" aria-label="View Mode">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                viewMode === 'grid' ? 'bg-pink-500 text-white' : 'text-slate-400'
-              }`}
+              className={viewMode === 'grid' ? 'on' : ''}
             >
-              <Grid className="h-3 w-3" />
+              <Grid className="h-3.5 w-3.5" />
               <span>{t.viewGrid}</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('calendar')}
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                viewMode === 'calendar' ? 'bg-pink-500 text-white' : 'text-slate-400'
-              }`}
+              className={viewMode === 'calendar' ? 'on' : ''}
             >
-              <CalendarIcon className="h-3 w-3" />
+              <CalendarIcon className="h-3.5 w-3.5" />
               <span>{t.viewCalendar}</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowBackup(true)}
-            className="flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
-          >
-            <Archive className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">{t.btnBackup}</span>
-          </button>
+          {records.length > 0 && (
+            <>
+              {/* Search Bar */}
+              <label className="search">
+                <Search className="h-4 w-4 shrink-0" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                />
+              </label>
 
-          <button
-            type="button"
-            onClick={cycleLocale}
-            className="flex items-center gap-1 rounded-full bg-slate-900 px-2 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
-          >
-            <Globe className="h-3.5 w-3.5 text-sky-400" />
-            <span>{LOCALE_LABELS[locale]}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Search & Filter Bar */}
-      {records.length > 0 && (
-        <div className="space-y-2 px-4 pt-3 pb-2 border-b border-white/5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              className="w-full rounded-xl bg-slate-900 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            <button
-              type="button"
-              onClick={() => {
-                setOnlyFavorites(false);
-                setSelectedMember('');
-              }}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                !onlyFavorites && !selectedMember
-                  ? 'bg-white text-slate-950'
-                  : 'bg-slate-900 text-slate-300 border border-white/10'
-              }`}
-            >
-              {t.filterAll}
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnlyFavorites((v) => !v)}
-              className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
-                onlyFavorites
-                  ? 'bg-pink-500 text-white'
-                  : 'bg-slate-900 text-slate-300 border border-white/10'
-              }`}
-            >
-              <Heart className="h-3 w-3" />
-              <span>{t.filterFavorites}</span>
-            </button>
-            {members.map(([name, count]) => (
-              <button
-                key={name}
-                type="button"
-                onClick={() => setSelectedMember((prev) => (prev === name ? '' : name))}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                  selectedMember === name
-                    ? 'bg-sky-500 text-white'
-                    : 'bg-slate-900 text-slate-300 border border-white/10'
-                }`}
-              >
-                {name} ({count})
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {loading ? (
-          <div className="flex h-full items-center justify-center">
-            <Loader2 className="h-7 w-7 animate-spin text-pink-400" />
-          </div>
-        ) : records.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <div className="mb-4 rounded-2xl bg-slate-900 p-4 border border-white/10">
-              <Camera className="h-9 w-9 text-pink-400" />
-            </div>
-            <h2 className="mb-2 text-base font-semibold text-white">{t.albumEmptyTitle}</h2>
-            <p className="mb-6 max-w-xs text-xs text-slate-400 leading-relaxed">
-              {t.albumEmptyDesc}
-            </p>
-            <button
-              type="button"
-              onClick={() => setScreen('camera')}
-              className="rounded-full bg-pink-500 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-pink-500/25"
-            >
-              {t.navScan}
-            </button>
-          </div>
-        ) : viewMode === 'grid' ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-            {filteredRecords.map((item) => (
-              <ThumbCard
-                key={item.id}
-                item={item}
-                onSelect={() => setSelectedRecord(item)}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {/* Month Header */}
-            <div className="flex items-center justify-between rounded-2xl bg-slate-900 px-4 py-3 border border-white/10">
-              <button
-                type="button"
-                onClick={() => shiftMonth(-1)}
-                className="rounded-full p-1.5 text-slate-300 hover:bg-slate-800"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <span className="text-sm font-bold text-white">
-                {calMonth.year} / {String(calMonth.month + 1).padStart(2, '0')}
-              </span>
-              <button
-                type="button"
-                onClick={() => shiftMonth(1)}
-                className="rounded-full p-1.5 text-slate-300 hover:bg-slate-800"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Weekday Grid */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-500">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                <div key={d} className="py-1">
-                  {d}
+              {/* 3-Card Pastel Stat Strip */}
+              <div className="stat-strip">
+                <div className="stat">
+                  <b>{counts.total}</b>
+                  <span>{t.kpiTotal} ♡</span>
                 </div>
-              ))}
-              {calendarCells.map((cell, idx) => {
-                if (!cell.day || !cell.dateStr) {
-                  return <div key={idx} className="h-12" />;
-                }
-                const dayItems = dateMap.get(cell.dateStr) ?? [];
-                const isSelected = selectedDate === cell.dateStr;
-                return (
-                  <button
-                    key={cell.dateStr}
-                    type="button"
-                    onClick={() => setSelectedDate(cell.dateStr!)}
-                    className={`flex h-12 flex-col items-center justify-center rounded-xl transition ${
-                      isSelected
-                        ? 'bg-pink-500 text-white'
-                        : dayItems.length > 0
-                          ? 'bg-slate-900 text-white border border-pink-500/40'
-                          : 'text-slate-400 hover:bg-slate-900/50'
-                    }`}
-                  >
-                    <span className="text-xs font-semibold">{cell.day}</span>
-                    {dayItems.length > 0 && (
-                      <span
-                        className={`mt-0.5 rounded-full px-1.5 text-[9px] font-bold ${
-                          isSelected ? 'bg-white/25 text-white' : 'bg-pink-500/30 text-pink-300'
-                        }`}
-                      >
-                        {dayItems.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Selected Day Chekis */}
-            {selectedDate && (
-              <div className="space-y-2 pt-2">
-                <h3 className="text-xs font-semibold text-slate-300">{selectedDate}</h3>
-                {(dateMap.get(selectedDate) ?? []).length === 0 ? (
-                  <p className="rounded-xl bg-slate-900/60 py-6 text-center text-xs text-slate-500">
-                    {t.noChekisOnDate}
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {(dateMap.get(selectedDate) ?? []).map((item) => (
-                      <ThumbCard
-                        key={item.id}
-                        item={item}
-                        onSelect={() => setSelectedRecord(item)}
-                      />
-                    ))}
-                  </div>
-                )}
+                <div className="stat butter">
+                  <b>{counts.want}</b>
+                  <span>{t.statusWant} ✦</span>
+                </div>
+                <div className="stat mint">
+                  <b>{counts.fav}</b>
+                  <span>{t.filterFavorites}</span>
+                </div>
               </div>
-            )}
-          </div>
-        )}
+
+              {/* Filter Chips */}
+              <div className="chips scroll">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setSelectedMember('');
+                  }}
+                  className={`chip ${statusFilter === 'all' && !selectedMember ? 'on' : ''}`}
+                >
+                  {t.filterAll} {counts.total}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter((s) => (s === 'fav' ? 'all' : 'fav'))}
+                  className={`chip pink ${statusFilter === 'fav' ? 'on' : ''}`}
+                >
+                  <Heart className="h-3.5 w-3.5" />
+                  <span>
+                    {t.filterFavorites} {counts.fav}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter((s) => (s === 'have' ? 'all' : 'have'))}
+                  className={`chip ${statusFilter === 'have' ? 'on' : ''}`}
+                >
+                  {t.statusHave}
+                </button>
+                {counts.want > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter((s) => (s === 'want' ? 'all' : 'want'))}
+                    className={`chip ${statusFilter === 'want' ? 'on' : ''}`}
+                  >
+                    {t.statusWant} {counts.want}
+                  </button>
+                )}
+                {counts.dup > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter((s) => (s === 'dup' ? 'all' : 'dup'))}
+                    className={`chip ${statusFilter === 'dup' ? 'on' : ''}`}
+                  >
+                    {t.statusDup} {counts.dup}
+                  </button>
+                )}
+                {members.map(([name, count]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setSelectedMember((prev) => (prev === name ? '' : name))}
+                    className={`chip sky ${selectedMember === name ? 'on' : ''}`}
+                  >
+                    {name} {count}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Content Area */}
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
+            </div>
+          ) : records.length === 0 ? (
+            <div className="card mt-2 flex flex-col items-center border-dashed py-8 text-center">
+              <Mascot pose="empty" size={96} />
+              <b className="mt-2 text-[16px] font-black text-[var(--ink)]">
+                {t.albumEmptyTitle}
+              </b>
+              <p className="mt-1 max-w-xs text-xs font-semibold text-[var(--muted)]">
+                {t.albumEmptyDesc}
+              </p>
+              <button
+                type="button"
+                onClick={() => setScreen('scan')}
+                className="btn sm mt-4 max-w-[220px]"
+              >
+                {t.obStartScan}
+              </button>
+            </div>
+          ) : viewMode === 'grid' ? (
+            filteredRecords.length === 0 ? (
+              <div className="card flex flex-col items-center border-dashed py-8 text-center">
+                <Mascot pose="empty" size={84} />
+                <b className="mt-2 text-[15px] font-black text-[var(--ink)]">
+                  {t.albumSearchEmptyTitle}
+                </b>
+                <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
+                  {t.albumSearchEmptyDesc}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2.5">
+                {filteredRecords.map((item) => (
+                  <ThumbCard
+                    key={item.id}
+                    item={item}
+                    statusLabel={getStatusLabel(item.status)}
+                    onSelect={() => setSelectedRecord(item)}
+                  />
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="space-y-3.5">
+              {/* Calendar Month Switcher */}
+              <div className="card flex items-center justify-between py-2.5">
+                <button type="button" onClick={() => shiftMonth(-1)} className="iconbtn">
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <span className="round text-[16px] font-black text-[var(--ink)]">
+                  {calMonth.year} / {String(calMonth.month + 1).padStart(2, '0')}
+                </span>
+                <button type="button" onClick={() => shiftMonth(1)} className="iconbtn">
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Calendar Grid */}
+              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-black text-[var(--muted)]">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <div key={d} className="py-1">
+                    {d}
+                  </div>
+                ))}
+                {calendarCells.map((cell, idx) => {
+                  if (!cell.day || !cell.dateStr) return <div key={idx} className="h-12" />;
+                  const dayItems = dateMap.get(cell.dateStr) ?? [];
+                  const isSelected = selectedDate === cell.dateStr;
+                  return (
+                    <button
+                      key={cell.dateStr}
+                      type="button"
+                      onClick={() => setSelectedDate(cell.dateStr!)}
+                      className={`flex h-12 flex-col items-center justify-center rounded-2xl border-2 transition ${
+                        isSelected
+                          ? 'border-[var(--pink-deep)] bg-[var(--pink)] text-white'
+                          : dayItems.length > 0
+                            ? 'border-[var(--pink)] bg-[var(--pink-soft)] text-[var(--pink-deep)]'
+                            : 'border-[var(--line)] bg-[var(--panel2)] text-[var(--muted)]'
+                      }`}
+                    >
+                      <span className="text-xs font-black">{cell.day}</span>
+                      {dayItems.length > 0 && (
+                        <span
+                          className={`mt-0.5 rounded-full px-1.5 text-[9px] font-black ${
+                            isSelected
+                              ? 'bg-white/30 text-white'
+                              : 'bg-[var(--pink)] text-white'
+                          }`}
+                        >
+                          +{dayItems.length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedDate && (
+                <div className="space-y-2 pt-1">
+                  <p className="field-label m-0">{selectedDate}</p>
+                  {(dateMap.get(selectedDate) ?? []).length === 0 ? (
+                    <div className="card py-5 text-center text-xs font-bold text-[var(--muted)]">
+                      {t.noChekisOnDate}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {(dateMap.get(selectedDate) ?? []).map((item) => (
+                        <ThumbCard
+                          key={item.id}
+                          item={item}
+                          statusLabel={getStatusLabel(item.status)}
+                          onSelect={() => setSelectedRecord(item)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* 3-Tab Bottom Navigation */}
-      <div className="safe-bottom grid grid-cols-3 bg-slate-950 border-t border-white/10">
-        <button
-          type="button"
-          onClick={() => setScreen('camera')}
-          className="flex flex-col items-center gap-1 py-2.5 text-slate-400 hover:text-white"
-        >
-          <Camera className="h-5 w-5" />
-          <span className="text-[11px] font-medium">{t.navScan}</span>
-        </button>
-        <button
-          type="button"
-          className="flex flex-col items-center gap-1 py-2.5 text-pink-400"
-        >
-          <Grid className="h-5 w-5" />
-          <span className="text-[11px] font-semibold">{t.navAlbum}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setScreen('stats')}
-          className="flex flex-col items-center gap-1 py-2.5 text-slate-400 hover:text-white"
-        >
-          <BarChart3 className="h-5 w-5" />
-          <span className="text-[11px] font-medium">{t.navStats}</span>
-        </button>
-      </div>
+      <TabBar active="gallery" />
 
-      {/* Detail Modal */}
       {selectedRecord && (
         <ChekiDetailModal
           record={selectedRecord}
           onClose={() => setSelectedRecord(null)}
           onUpdated={() => void refresh()}
         />
-      )}
-
-      {/* Backup & Storage Modal */}
-      {showBackup && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center p-0 sm:p-4">
-          <div className="safe-bottom w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-slate-900 p-5 border border-white/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <HardDrive className="h-5 w-5 text-emerald-400" />
-                <h2 className="text-base font-semibold text-white">{t.backupTitle}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowBackup(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {storageInfo && (
-              <div className="rounded-2xl bg-slate-950 p-3.5 space-y-1.5 border border-white/10">
-                <p className="text-xs font-medium text-slate-200">
-                  {t.storageUsed((storageInfo.usedBytes / (1024 * 1024)).toFixed(1))}
-                </p>
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <ShieldCheck
-                    className={`h-3.5 w-3.5 ${
-                      storageInfo.persisted ? 'text-emerald-400' : 'text-amber-400'
-                    }`}
-                  />
-                  <span
-                    className={
-                      storageInfo.persisted ? 'text-emerald-300' : 'text-amber-300'
-                    }
-                  >
-                    {storageInfo.persisted ? t.storagePersisted : t.storageNotPersisted}
-                  </span>
-                </div>
-                <p className="pt-1 text-[11px] text-slate-400 leading-relaxed">
-                  {t.iosPwaHint}
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                disabled={backupBusy || records.length === 0}
-                onClick={handleExportBackup}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white disabled:opacity-45"
-              >
-                {backupBusy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-                <span>{t.btnExportZip}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={backupBusy}
-                onClick={() => importInputRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 py-3 text-sm font-medium text-slate-100 disabled:opacity-45"
-              >
-                <Upload className="h-4 w-4" />
-                <span>{t.btnImportZip}</span>
-              </button>
-
-              <input
-                ref={importInputRef}
-                type="file"
-                accept=".zip,application/zip"
-                onChange={handleImportBackup}
-                className="hidden"
-              />
-            </div>
-
-            {backupMsg && (
-              <p className="text-center text-xs font-medium text-emerald-300">{backupMsg}</p>
-            )}
-          </div>
-        </div>
       )}
     </div>
   );

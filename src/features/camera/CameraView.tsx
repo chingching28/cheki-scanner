@@ -1,16 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Camera,
-  Globe,
-  Grid,
+  ChevronLeft,
   ImagePlus,
   Images,
-  Sparkles,
-  Zap,
-  ZapOff,
-  WifiOff,
   Loader2,
+  RotateCcw,
 } from 'lucide-react';
+import { Mascot } from '../../components/Mascot';
 import { suggestInstaxFormat } from '../../constants/instaxFormats';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import {
@@ -19,12 +15,14 @@ import {
   getDefaultQuad,
 } from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS } from '../../engine/webglRenderer';
-import { LOCALE_LABELS } from '../../i18n/translations';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { detectorClient } from '../../workers/detectorClient';
 import { BatchProgress, processBatchFiles } from '../import/batchImport';
 import { useFrameStabilizer } from './useFrameStabilizer';
+
+type CamLifecycleState = 'loading' | 'searching' | 'locked' | 'error';
 
 export const CameraView: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -32,25 +30,25 @@ export const CameraView: React.FC = () => {
   const streamRef = useRef<MediaStream | null>(null);
   const busyDetectRef = useRef(false);
 
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [autoCapture, setAutoCapture] = useState(true);
+  const [camPhase, setCamPhase] = useState<CamLifecycleState>('loading');
+  const [retryTick, setRetryTick] = useState(0);
   const [liveQuad, setLiveQuad] = useState<Quad | null>(null);
   const [stability, setStability] = useState(0);
   const [importing, setImporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
-  const [debugText, setDebugText] = useState<string>('');
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number>(1);
-  const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2]);
+  const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2, 3]);
   const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
   const [digitalZoom, setDigitalZoom] = useState<number>(1);
 
   const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
-  const { t, locale, cycleLocale } = useT();
+  const { t } = useT();
 
-  const engineMode = useScanStore((s) => s.engineMode);
+  const autoCapture = useSettingsStore((s) => s.autoCapture);
+  const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
+
   const engineReady = useScanStore((s) => s.engineReady);
-  const engineMessage = useScanStore((s) => s.engineMessage);
   const offlineReady = useScanStore((s) => s.offlineReady);
   const items = useScanStore((s) => s.items);
   const addItem = useScanStore((s) => s.addItem);
@@ -75,11 +73,9 @@ export const CameraView: React.FC = () => {
       ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
       let quad = detectedQuad ?? null;
-      let detectDebug = '';
       if (!quad) {
         const res = await detectorClient.detectFromSource(canvas, 320);
         quad = res.detected ? res.quad : getDefaultQuad();
-        detectDebug = `${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`;
       }
 
       const ratio = estimateQuadAspectRatio(quad, canvas.width, canvas.height);
@@ -95,12 +91,12 @@ export const CameraView: React.FC = () => {
       addItem(
         {
           sourceUrl,
+          sourceBlob: blob,
           sourceWidth: canvas.width,
           sourceHeight: canvas.height,
           quad,
           formatId,
           cropMode: 'full',
-          detectDebug,
           enhance: {
             ...DEFAULT_ENHANCE_PARAMS,
             wbGains,
@@ -128,7 +124,7 @@ export const CameraView: React.FC = () => {
           setDigitalZoom(1);
           return;
         } catch {
-          // Fallback to digital zoom if hardware constraint rejected
+          // Fallback to digital zoom
         }
       }
       setDigitalZoom(targetZoom);
@@ -139,10 +135,11 @@ export const CameraView: React.FC = () => {
   // Initialize rear camera
   useEffect(() => {
     let active = true;
+    setCamPhase('loading');
 
     async function startCamera() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError('unsupported');
+        setCamPhase('error');
         return;
       }
       try {
@@ -161,7 +158,7 @@ export const CameraView: React.FC = () => {
         streamRef.current = stream;
         const track = stream.getVideoTracks()[0];
         const caps = track?.getCapabilities?.() as
-          | (MediaTrackCapabilities & { zoom?: { min: number; max: number; step?: number } })
+          | (MediaTrackCapabilities & { zoom?: { min: number; max: number } })
           | undefined;
         if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
           setHwZoomRange({ min: caps.zoom.min, max: caps.zoom.max });
@@ -176,9 +173,9 @@ export const CameraView: React.FC = () => {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
-        setCameraError(null);
+        setCamPhase('searching');
       } catch {
-        setCameraError('denied');
+        setCamPhase('error');
       }
     }
 
@@ -191,20 +188,15 @@ export const CameraView: React.FC = () => {
         streamRef.current = null;
       }
     };
-  }, []);
+  }, [retryTick]);
 
   // Periodic live detection loop (~6-7 fps)
   useEffect(() => {
-    if (!engineReady || cameraError) return;
+    if (!engineReady || camPhase === 'loading' || camPhase === 'error') return;
 
     const timer = window.setInterval(async () => {
       const video = videoRef.current;
-      if (
-        busyDetectRef.current ||
-        !video ||
-        video.readyState < 2 ||
-        !video.videoWidth
-      ) {
+      if (busyDetectRef.current || !video || video.readyState < 2 || !video.videoWidth) {
         return;
       }
       busyDetectRef.current = true;
@@ -215,10 +207,10 @@ export const CameraView: React.FC = () => {
             : { w: video.videoWidth, h: video.videoHeight }
         );
         const res = await detectorClient.detectFromSource(video, 256, digitalZoom);
-        setDebugText(`${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`);
         const stab = updateStabilizer(res.detected, res.quad);
         setLiveQuad(stab.smoothedQuad);
         setStability(stab.stabilityProgress);
+        setCamPhase(stab.smoothedQuad ? 'locked' : 'searching');
         if (autoCapture && stab.shouldAutoCapture && stab.smoothedQuad) {
           await captureVideoFrame(stab.smoothedQuad);
         }
@@ -228,15 +220,13 @@ export const CameraView: React.FC = () => {
     }, 150);
 
     return () => window.clearInterval(timer);
-  }, [engineReady, cameraError, autoCapture, digitalZoom, updateStabilizer, captureVideoFrame]);
+  }, [engineReady, camPhase, autoCapture, digitalZoom, updateStabilizer, captureVideoFrame]);
 
-  // Multi-file & Multi-Cheki album import
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     setImporting(true);
     setBatchProgress({ currentFile: 1, totalFiles: files.length, foundCards: 0 });
-
     try {
       await processBatchFiles(files, (p) => setBatchProgress(p));
     } finally {
@@ -246,75 +236,54 @@ export const CameraView: React.FC = () => {
     }
   };
 
+  const isLive = camPhase === 'searching' || camPhase === 'locked';
+  const statusLabel =
+    camPhase === 'loading'
+      ? t.camStateLoading
+      : camPhase === 'locked'
+        ? t.camStateLocked
+        : camPhase === 'error'
+          ? t.camStateError
+          : t.camStateSearching;
+
   return (
-    <div className="relative flex h-full w-full flex-col bg-slate-950">
-      {/* Top Status Bar */}
-      <div className="safe-top absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/85 to-transparent px-4 pb-6 pt-3">
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center gap-1.5 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-medium backdrop-blur-md border border-white/10">
-            <Sparkles className="h-3.5 w-3.5 text-pink-400" />
-            <span>
-              {engineMode === 'onnx' ? t.engineOnnx : t.engineFallback}
-            </span>
-          </div>
-          {offlineReady && (
-            <div className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-300 border border-emerald-500/30">
-              <WifiOff className="h-3 w-3" />
-              <span className="hidden sm:inline">{t.offlineReady}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={cycleLocale}
-            className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md border border-white/10 active:scale-95 transition"
-          >
-            <Globe className="h-3.5 w-3.5 text-sky-400" />
-            <span>{LOCALE_LABELS[locale]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAutoCapture((v) => !v)}
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium backdrop-blur-md border transition ${
-              autoCapture
-                ? 'bg-pink-500/25 text-pink-200 border-pink-400/40'
-                : 'bg-slate-900/80 text-slate-300 border-white/10'
-            }`}
-          >
-            {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
-            <span>{autoCapture ? t.autoCaptureOn : t.autoCaptureOff}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Camera Viewfinder */}
-      <div className="relative flex-1 overflow-hidden bg-black">
-        {cameraError ? (
-          <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-            <div className="mb-4 rounded-2xl bg-slate-900 p-4 border border-white/10">
-              <Camera className="h-10 w-10 text-slate-400" />
-            </div>
-            <p className="mb-2 text-base font-semibold text-slate-100">{t.albumModeTitle}</p>
-            <p className="mb-6 max-w-xs text-sm text-slate-400">
-              {cameraError === 'unsupported' ? t.cameraUnsupported : t.cameraDenied}
-            </p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-2 rounded-full bg-pink-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/30 active:scale-95 transition"
-            >
-              <ImagePlus className="h-4 w-4" />
-              <span>{t.pickFromAlbum}</span>
+    <div className="relative flex h-full w-full flex-col">
+      <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-4 pt-2">
+        <div className="mx-auto max-w-md space-y-3">
+          {/* Top Back + Offline Pill */}
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => setScreen('scan')} className="back">
+              <ChevronLeft className="h-4 w-4" />
+              <span>{t.camBack}</span>
             </button>
+            {offlineReady && (
+              <span className="pill mint text-[11px]">{t.offlineBadge}</span>
+            )}
           </div>
-        ) : (
-          <>
-            <div className="relative flex h-full w-full items-center justify-center">
+
+          {/* Dark Camera Stage embedded inside Light Theme */}
+          <div className="cam-stage p-3.5">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-[13px] font-black text-white/90">
+                {t.scanOptCameraTitle}
+              </span>
+              <span
+                className={`cam-status ${
+                  camPhase === 'locked' ? 'ok' : camPhase === 'error' ? 'err' : ''
+                }`}
+                aria-live="polite"
+              >
+                {statusLabel}
+              </span>
+            </div>
+
+            {/* Viewfinder Box */}
+            <div className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-[20px] bg-black/40">
+              {/* Video always mounted so ref works on retry */}
               <div
-                className="relative max-h-full max-w-full overflow-hidden"
+                className={`relative max-h-full max-w-full overflow-hidden ${
+                  isLive ? 'block' : 'hidden'
+                }`}
                 style={
                   videoAspect.w && videoAspect.h
                     ? { aspectRatio: `${videoAspect.w} / ${videoAspect.h}`, width: '100%' }
@@ -333,7 +302,7 @@ export const CameraView: React.FC = () => {
                   className="h-full w-full object-contain transition-transform duration-150"
                 />
 
-                {/* Live AI Quad Overlay — aligned 1:1 with video frame */}
+                {/* 1:1 Aligned Tracking Quad Overlay */}
                 <svg
                   viewBox="0 0 100 100"
                   preserveAspectRatio="none"
@@ -343,8 +312,12 @@ export const CameraView: React.FC = () => {
                     <>
                       <polygon
                         points={liveQuad.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
-                        fill={stability > 0.5 ? 'rgba(236,72,153,0.18)' : 'rgba(56,189,248,0.12)'}
-                        stroke={stability > 0.5 ? '#ec4899' : '#38bdf8'}
+                        fill={
+                          stability > 0.4
+                            ? 'rgba(125,240,205,0.18)'
+                            : 'rgba(255,122,168,0.14)'
+                        }
+                        stroke={stability > 0.4 ? '#7df0cd' : '#ff7aa8'}
                         strokeWidth="2.5"
                         vectorEffect="non-scaling-stroke"
                       />
@@ -353,9 +326,9 @@ export const CameraView: React.FC = () => {
                           key={idx}
                           cx={p.x * 100}
                           cy={p.y * 100}
-                          r="1.6"
+                          r="1.7"
                           fill="#ffffff"
-                          stroke="#ec4899"
+                          stroke="#df4378"
                           strokeWidth="1.5"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -364,122 +337,234 @@ export const CameraView: React.FC = () => {
                   )}
                 </svg>
               </div>
+
+              {/* Loading State */}
+              {camPhase === 'loading' && (
+                <div className="flex flex-col items-center gap-2 px-6 text-center">
+                  <Mascot pose="empty" size={88} />
+                  <b className="text-[15px]">{t.camLoadingTitle}</b>
+                  <span className="text-xs font-semibold text-white/80">
+                    {t.camLoadingDesc}
+                  </span>
+                  <span className="wait-dots mt-1" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </div>
+              )}
+
+              {/* Error State */}
+              {camPhase === 'error' && (
+                <div className="flex flex-col items-center gap-2 px-6 text-center">
+                  <Mascot pose="warn" size={86} />
+                  <b className="text-[15px]">{t.camErrTitle}</b>
+                  <span className="text-xs font-semibold text-white/85">
+                    {t.camBubbleError}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Zoom Selector + Stability & Diagnostic hint pill */}
-            <div className="absolute inset-x-0 bottom-4 z-10 flex flex-col items-center gap-2 px-4">
-              <div className="flex items-center gap-1 rounded-full bg-slate-950/75 p-1 backdrop-blur-md border border-white/15">
-                {zoomPresets.map((zVal) => (
-                  <button
-                    key={zVal}
-                    type="button"
-                    onClick={() => void handleSelectZoom(zVal)}
-                    className={`min-w-9 rounded-full px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
-                      zoom === zVal
-                        ? 'bg-pink-500 text-white shadow'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {zVal}×
-                  </button>
-                ))}
-              </div>
+            {/* Hints & Stabilization Progress (Live only) */}
+            {isLive && (
+              <div className="mt-3 space-y-2">
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {camPhase === 'locked' ? (
+                    <span className="hint-chip good">
+                      {autoCapture && stability > 0.25
+                        ? t.camStabilizing(Math.round(stability * 100))
+                        : t.camHintLocked}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="hint-chip">{t.camHintDistance}</span>
+                      <span className="hint-chip">{t.camHintAlign}</span>
+                      <span className="hint-chip">{t.camHintSteady}</span>
+                    </>
+                  )}
+                </div>
 
-              <div className="pointer-events-none rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
-                {liveQuad
-                  ? stability > 0.35 && autoCapture
-                    ? t.hintStabilizing(Math.round(stability * 100))
-                    : t.hintDetected
-                  : t.hintAlignCenter}
+                {/* Stability Progress Bar */}
+                {autoCapture && (
+                  <div className="h-2 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full rounded-full bg-[#7df0cd] transition-all duration-150"
+                      style={{ width: `${Math.max(8, Math.round(stability * 100))}%` }}
+                    />
+                  </div>
+                )}
               </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Bottom Controls */}
-      <div className="safe-bottom z-20 flex items-center justify-around bg-slate-950 px-6 pt-4 pb-4 border-t border-white/10">
-        {/* Album Multi-Import */}
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importing}
-          className="flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10">
-            {importing ? (
-              <Loader2 className="h-5 w-5 animate-spin text-pink-400" />
-            ) : (
-              <ImagePlus className="h-5 w-5 text-slate-200" />
             )}
+
+            {/* Corner Mascot Helper */}
+            <div className="mascot-row mt-3">
+              <Mascot pose={camPhase === 'error' ? 'warn' : 'camera'} size={48} />
+              <div className="bubble tail-left text-[12px]">
+                {camPhase === 'locked'
+                  ? t.camBubbleLocked
+                  : camPhase === 'error'
+                    ? t.camBubbleError
+                    : t.camBubbleSearching}
+              </div>
+            </div>
           </div>
-          <span className="text-[11px]">{t.btnAlbumImport}</span>
-        </button>
 
-        {/* Shutter Button */}
-        <button
-          type="button"
-          disabled={!!cameraError || importing}
-          onClick={() => void captureVideoFrame(liveQuad)}
-          aria-label={t.ariaCapture}
-          className="relative flex h-18 w-18 items-center justify-center rounded-full border-4 border-white/90 p-1 active:scale-95 transition disabled:opacity-35"
-        >
-          <div className="h-full w-full rounded-full bg-white" />
-        </button>
+          {/* Step-by-Step Error Recovery Card */}
+          {camPhase === 'error' && (
+            <div className="card-white border-dashed border-[var(--pink)] space-y-2.5">
+              <h3 className="round text-[15px] font-black text-[var(--ink)]">
+                {t.camErrDeniedTitle}
+              </h3>
+              <p className="text-xs font-semibold text-[var(--muted)]">
+                {t.camErrDeniedDesc}
+              </p>
+              <ol className="list-decimal space-y-1 pl-5 text-xs font-bold text-[var(--ink)]">
+                <li>{t.camErrStep1}</li>
+                <li>{t.camErrStep2}</li>
+                <li>{t.camErrStep3}</li>
+              </ol>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((n) => n + 1)}
+                  className="btn sm"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>{t.camErrRetry}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn ghost sm"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  <span>{t.camErrAlbum}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
-        {/* Album / Permanent Gallery Shortcut or Queue */}
-        <div className="flex items-center gap-3">
-          {items.length > 0 && (
+          {/* Zoom Selector (1x / 1.5x / 2x / 3x) */}
+          <div className="flex justify-center gap-2" role="group" aria-label="Zoom">
+            {zoomPresets.map((zVal) => (
+              <button
+                key={zVal}
+                type="button"
+                disabled={!isLive}
+                onClick={() => void handleSelectZoom(zVal)}
+                className={`chip ${zoom === zVal ? 'pink on' : ''} disabled:opacity-40`}
+              >
+                {zVal}×
+              </button>
+            ))}
+          </div>
+
+          {/* Persisted Auto-Capture Switch */}
+          <div className="card flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <b className="block text-[14px] font-black text-[var(--ink)]">
+                {t.camAutoTitle}
+              </b>
+              <span className="block text-[12px] font-semibold text-[var(--muted)]">
+                {t.camAutoDesc}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoCapture}
+              aria-label={t.camAutoTitle}
+              onClick={() => setAutoCapture(!autoCapture)}
+              className="switch"
+            />
+          </div>
+
+          {/* Bottom Camera Action Dock (Safe-Area Protected) */}
+          <div className="safe-bottom card grid grid-cols-3 items-center gap-2">
+            {/* Album Import */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className="flex flex-col items-center gap-1 py-1 text-center active:scale-95 transition"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[var(--line)] bg-white text-[var(--pink-deep)]">
+                {importing ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <ImagePlus className="h-5 w-5" />
+                )}
+              </span>
+              <span className="text-xs font-black text-[var(--ink)]">{t.camBtnAlbum}</span>
+              <span className="text-[10.5px] font-bold text-[var(--muted)]">
+                {t.camBtnAlbumSub}
+              </span>
+            </button>
+
+            {/* Gated Shutter Button */}
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                disabled={!isLive || importing}
+                onClick={() => void captureVideoFrame(liveQuad)}
+                aria-label={t.camShutterReady}
+                className="shutter"
+              >
+                ♡
+              </button>
+              <span className="text-[11px] font-black text-[var(--muted)]">
+                {isLive ? t.camShutterReady : t.camShutterWait}
+              </span>
+            </div>
+
+            {/* Persisted Scanned Queue */}
             <button
               type="button"
               onClick={() => setScreen('queue')}
-              className="relative flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
+              className="flex flex-col items-center gap-1 py-1 text-center active:scale-95 transition"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
-                {items[items.length - 1].outputUrl ? (
+              <span className="relative flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[var(--line)] bg-white text-[var(--pink-deep)] overflow-visible">
+                {items.length > 0 && items[items.length - 1].outputUrl ? (
                   <img
                     src={items[items.length - 1].outputUrl}
-                    alt="latest"
-                    className="h-full w-full object-cover"
+                    alt="scanned"
+                    className="h-full w-full rounded-[14px] object-cover"
                   />
                 ) : (
-                  <Images className="h-5 w-5 text-slate-200" />
+                  <Images className="h-5 w-5" />
                 )}
-              </div>
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-500 px-1 text-[10px] font-bold text-white">
-                {items.length}
+                <span className="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--pink-deep)] px-1 text-[11px] font-black text-white">
+                  {items.length}
+                </span>
               </span>
-              <span className="text-[11px]">{t.btnScannedCount(items.length)}</span>
+              <span className="text-xs font-black text-[var(--ink)]">
+                {t.camBtnScanned}
+              </span>
+              <span className="text-[10.5px] font-bold text-[var(--muted)]">
+                {items.length > 0
+                  ? t.camBtnScannedCount(items.length)
+                  : t.camBtnScannedEmpty}
+              </span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setScreen('gallery')}
-            className="flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10">
-              <Grid className="h-5 w-5 text-pink-300" />
-            </div>
-            <span className="text-[11px]">{t.navAlbum}</span>
-          </button>
+          </div>
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={handleFileChange}
-          className="hidden"
-        />
       </div>
 
-      {/* Batch Import Progress Overlay */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
       {importing && batchProgress && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md px-6 text-center">
-          <Loader2 className="mb-3 h-9 w-9 animate-spin text-pink-400" />
-          <p className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/90 px-6 text-center backdrop-blur-md">
+          <Mascot pose="celebrate" size={96} decorative={false} />
+          <Loader2 className="my-3 h-7 w-7 animate-spin text-[var(--pink-deep)]" />
+          <p className="text-sm font-black text-[var(--ink)]">
             {t.batchScanning(
               batchProgress.currentFile,
               batchProgress.totalFiles,

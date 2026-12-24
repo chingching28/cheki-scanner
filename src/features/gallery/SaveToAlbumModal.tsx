@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { BookmarkCheck, Loader2, X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
+import { Mascot } from '../../components/Mascot';
+import { ChekiStatus } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 
@@ -20,6 +22,8 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [location, setLocation] = useState('');
+  const [storageLocation, setStorageLocation] = useState('');
+  const [status, setStatus] = useState<ChekiStatus>('have');
   const [tagsRaw, setTagsRaw] = useState('');
   const [memo, setMemo] = useState('');
   const [saving, setSaving] = useState(false);
@@ -54,6 +58,8 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
         eventName,
         eventDate,
         location,
+        storageLocation,
+        status,
         tags,
         memo,
         isFavorite: false,
@@ -64,28 +70,26 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center p-0 sm:p-4">
-      <div className="safe-bottom flex max-h-[90vh] w-full max-w-md flex-col rounded-t-3xl sm:rounded-3xl bg-slate-900 border border-white/10 shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            <BookmarkCheck className="h-5 w-5 text-pink-400" />
-            <h2 className="text-base font-semibold text-white">
-              {t.saveModalTitle(count)}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
+    <div className="sheet-backdrop">
+      <div className="sheet safe-bottom">
+        <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+          <h2 className="round text-[18px] font-black text-[var(--ink)]">
+            {t.saveModalTitle(count)}
+          </h2>
+          <button type="button" onClick={onClose} className="iconbtn">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-          {/* Member Name + Quick Chips */}
+        <form onSubmit={handleSubmit} className="scroll-area flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div className="mascot-row">
+            <Mascot pose="guide" size={50} />
+            <div className="bubble tail-left text-[12px]">{t.saveModalBubble}</div>
+          </div>
+
+          {/* Member + Quick Chips */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
               {t.fieldMember}
             </label>
             <input
@@ -93,16 +97,18 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
               value={memberName}
               onChange={(e) => setMemberName(e.target.value)}
               placeholder={t.fieldMemberPlaceholder}
-              className="w-full rounded-xl bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+              className="input"
             />
             {recentMembers.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="chips mt-1.5">
                 {recentMembers.map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setMemberName(m)}
-                    className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-pink-200 hover:bg-pink-500/30"
+                    className={`chip pink min-h-[32px] px-3 py-0.5 text-xs ${
+                      memberName === m ? 'on' : ''
+                    }`}
                   >
                     {m}
                   </button>
@@ -113,7 +119,7 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.fieldGroup}
               </label>
               <input
@@ -121,26 +127,25 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 placeholder={t.fieldGroupPlaceholder}
-                className="w-full rounded-xl bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+                className="input"
               />
             </div>
-
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.fieldDate}
               </label>
               <input
                 type="date"
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 px-3 py-2.5 text-sm text-white border border-white/10 focus:border-pink-400 focus:outline-none"
+                className="input"
               />
             </div>
           </div>
 
-          {/* Event Name + Quick Chips */}
+          {/* Event + Quick Chips */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
               {t.fieldEvent}
             </label>
             <input
@@ -148,16 +153,18 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
               value={eventName}
               onChange={(e) => setEventName(e.target.value)}
               placeholder={t.fieldEventPlaceholder}
-              className="w-full rounded-xl bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+              className="input"
             />
             {recentEvents.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="chips mt-1.5">
                 {recentEvents.map((ev) => (
                   <button
                     key={ev}
                     type="button"
                     onClick={() => setEventName(ev)}
-                    className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-sky-200 hover:bg-sky-500/30"
+                    className={`chip pink min-h-[32px] px-3 py-0.5 text-xs ${
+                      eventName === ev ? 'on' : ''
+                    }`}
                   >
                     {ev}
                   </button>
@@ -166,9 +173,43 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             )}
           </div>
 
+          {/* Physical Storage Location & Status */}
+          <div>
+            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+              {t.fieldStorageLoc}
+            </label>
+            <input
+              type="text"
+              value={storageLocation}
+              onChange={(e) => setStorageLocation(e.target.value)}
+              placeholder={t.fieldStorageLocPlaceholder}
+              className="input"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+              {t.fieldStatus}
+            </label>
+            <div className="chips">
+              {(['have', 'want', 'dup'] as ChekiStatus[]).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatus(st)}
+                  className={`chip pink min-h-[36px] px-3.5 py-1 text-xs ${
+                    status === st ? 'on' : ''
+                  }`}
+                >
+                  {st === 'have' ? t.statusHave : st === 'want' ? t.statusWant : t.statusDup}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.fieldLocation}
               </label>
               <input
@@ -176,11 +217,11 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder={t.fieldLocationPlaceholder}
-                className="w-full rounded-xl bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+                className="input"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.fieldTags}
               </label>
               <input
@@ -188,13 +229,13 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
                 value={tagsRaw}
                 onChange={(e) => setTagsRaw(e.target.value)}
                 placeholder={t.fieldTagsPlaceholder}
-                className="w-full rounded-xl bg-slate-950 px-3 py-2.5 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+                className="input"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
               {t.fieldMemo}
             </label>
             <textarea
@@ -202,23 +243,15 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               placeholder={t.fieldMemoPlaceholder}
-              className="w-full rounded-xl bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 border border-white/10 focus:border-pink-400 focus:outline-none"
+              className="input"
             />
           </div>
 
           <div className="flex gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-300"
-            >
+            <button type="button" onClick={onClose} className="btn ghost sm w-auto px-5">
               {t.btnCancel}
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition disabled:opacity-50"
-            >
+            <button type="submit" disabled={saving} className="btn sm flex-1">
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{t.btnConfirmSaveAlbum(count)}</span>
             </button>

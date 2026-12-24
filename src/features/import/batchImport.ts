@@ -57,6 +57,7 @@ export async function processBatchFiles(
     const id = addItem(
       {
         sourceUrl,
+        sourceBlob: file,
         sourceWidth: img.naturalWidth,
         sourceHeight: img.naturalHeight,
         quad,

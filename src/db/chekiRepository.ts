@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
-import { ChekiRecord, chekiDb } from './chekiDb';
+import { ChekiRecord, ChekiStatus, chekiDb } from './chekiDb';
 
 export interface ChekiMetaInput {
   eventDate: string;
@@ -10,6 +10,8 @@ export interface ChekiMetaInput {
   groupName: string;
   eventName: string;
   location: string;
+  storageLocation?: string;
+  status?: ChekiStatus;
   tags: string[];
   memo?: string;
   isFavorite?: boolean;
@@ -87,6 +89,8 @@ export const chekiRepository = {
       groupName: meta.groupName.trim(),
       eventName: meta.eventName.trim(),
       location: meta.location.trim(),
+      storageLocation: (meta.storageLocation ?? '').trim(),
+      status: meta.status ?? 'have',
       tags: meta.tags.map((t) => t.trim()).filter(Boolean),
       memo: (meta.memo ?? '').trim(),
       isFavorite: Boolean(meta.isFavorite),
