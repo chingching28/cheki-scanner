@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Globe,
   ImagePlus,
   Images,
   Sparkles,
@@ -17,6 +18,8 @@ import {
   getDefaultQuad,
 } from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS } from '../../engine/webglRenderer';
+import { LOCALE_LABELS } from '../../i18n/translations';
+import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { detectorClient } from '../../workers/detectorClient';
 import { useFrameStabilizer } from './useFrameStabilizer';
@@ -36,6 +39,7 @@ export const CameraView: React.FC = () => {
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
+  const { t, locale, cycleLocale } = useT();
 
   const engineMode = useScanStore((s) => s.engineMode);
   const engineReady = useScanStore((s) => s.engineReady);
@@ -100,7 +104,7 @@ export const CameraView: React.FC = () => {
 
     async function startCamera() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError('此瀏覽器不支援即時鏡頭，請使用下方「相簿匯入」功能。');
+        setCameraError('unsupported');
         return;
       }
       try {
@@ -123,7 +127,7 @@ export const CameraView: React.FC = () => {
         }
         setCameraError(null);
       } catch {
-        setCameraError('無法開啟相機（請檢查權限或改用「相簿匯入」高畫質掃瞄）。');
+        setCameraError('denied');
       }
     }
 
@@ -225,34 +229,45 @@ export const CameraView: React.FC = () => {
   return (
     <div className="relative flex h-full w-full flex-col bg-slate-950">
       {/* Top Status Bar */}
-      <div className="safe-top absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-slate-950/85 to-transparent px-4 pb-6 pt-3">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-medium backdrop-blur-md border border-white/10">
+      <div className="safe-top absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/85 to-transparent px-4 pb-6 pt-3">
+        <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-medium backdrop-blur-md border border-white/10">
             <Sparkles className="h-3.5 w-3.5 text-pink-400" />
             <span>
-              {engineMode === 'onnx' ? 'ONNX AI 偵測' : '內建邊緣偵測'}
+              {engineMode === 'onnx' ? t.engineOnnx : t.engineFallback}
             </span>
           </div>
           {offlineReady && (
-            <div className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-300 border border-emerald-500/30">
+            <div className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-300 border border-emerald-500/30">
               <WifiOff className="h-3 w-3" />
-              <span>離線就緒</span>
+              <span className="hidden sm:inline">{t.offlineReady}</span>
             </div>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAutoCapture((v) => !v)}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium backdrop-blur-md border transition ${
-            autoCapture
-              ? 'bg-pink-500/25 text-pink-200 border-pink-400/40'
-              : 'bg-slate-900/80 text-slate-300 border-white/10'
-          }`}
-        >
-          {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
-          <span>{autoCapture ? '自動影相：開' : '自動影相：關'}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={cycleLocale}
+            className="flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-md border border-white/10 active:scale-95 transition"
+          >
+            <Globe className="h-3.5 w-3.5 text-sky-400" />
+            <span>{LOCALE_LABELS[locale]}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoCapture((v) => !v)}
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium backdrop-blur-md border transition ${
+              autoCapture
+                ? 'bg-pink-500/25 text-pink-200 border-pink-400/40'
+                : 'bg-slate-900/80 text-slate-300 border-white/10'
+            }`}
+          >
+            {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
+            <span>{autoCapture ? t.autoCaptureOn : t.autoCaptureOff}</span>
+          </button>
+        </div>
       </div>
 
       {/* Camera Viewfinder */}
@@ -262,15 +277,17 @@ export const CameraView: React.FC = () => {
             <div className="mb-4 rounded-2xl bg-slate-900 p-4 border border-white/10">
               <Camera className="h-10 w-10 text-slate-400" />
             </div>
-            <p className="mb-2 text-base font-semibold text-slate-100">相簿高畫質掃瞄模式</p>
-            <p className="mb-6 max-w-xs text-sm text-slate-400">{cameraError}</p>
+            <p className="mb-2 text-base font-semibold text-slate-100">{t.albumModeTitle}</p>
+            <p className="mb-6 max-w-xs text-sm text-slate-400">
+              {cameraError === 'unsupported' ? t.cameraUnsupported : t.cameraDenied}
+            </p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="flex items-center gap-2 rounded-full bg-pink-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/30 active:scale-95 transition"
             >
               <ImagePlus className="h-4 w-4" />
-              <span>從相簿揀選拍立得相片</span>
+              <span>{t.pickFromAlbum}</span>
             </button>
           </div>
         ) : (
@@ -329,9 +346,9 @@ export const CameraView: React.FC = () => {
               <div className="rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
                 {liveQuad
                   ? stability > 0.35 && autoCapture
-                    ? `保持穩定，自動掃瞄中 ${Math.round(stability * 100)}%...`
-                    : '已偵測到拍立得邊框，撳快門或保持穩定'
-                  : '將拍立得置於鏡頭中央'}
+                    ? t.hintStabilizing(Math.round(stability * 100))
+                    : t.hintDetected
+                  : t.hintAlignCenter}
               </div>
               <div className="max-w-full truncate rounded-full bg-black/60 px-3 py-0.5 font-mono text-[10px] text-slate-400">
                 {debugText || engineMessage}
@@ -357,7 +374,7 @@ export const CameraView: React.FC = () => {
               <ImagePlus className="h-5 w-5 text-slate-200" />
             )}
           </div>
-          <span className="text-[11px]">相簿匯入</span>
+          <span className="text-[11px]">{t.btnAlbumImport}</span>
         </button>
 
         {/* Shutter Button */}
@@ -365,7 +382,7 @@ export const CameraView: React.FC = () => {
           type="button"
           disabled={!!cameraError || importing}
           onClick={() => void captureVideoFrame(liveQuad)}
-          aria-label="拍攝拍立得"
+          aria-label={t.ariaCapture}
           className="relative flex h-18 w-18 items-center justify-center rounded-full border-4 border-white/90 p-1 active:scale-95 transition disabled:opacity-35"
         >
           <div className="h-full w-full rounded-full bg-white" />
@@ -394,7 +411,7 @@ export const CameraView: React.FC = () => {
               {items.length}
             </span>
           )}
-          <span className="text-[11px]">已掃 ({items.length})</span>
+          <span className="text-[11px]">{t.btnScannedCount(items.length)}</span>
         </button>
 
         <input

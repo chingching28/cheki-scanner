@@ -3,12 +3,12 @@ import { ArrowLeft, Check, RotateCcw, Sparkles } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { Point2D, Quad, getDefaultQuad } from '../../engine/homography';
+import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { detectorClient } from '../../workers/detectorClient';
 
-const CORNER_LABELS = ['左上', '右上', '右下', '左下'];
-
 export const CornerOverlay: React.FC = () => {
+  const { t } = useT();
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
@@ -119,10 +119,10 @@ export const CornerOverlay: React.FC = () => {
           className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>重拍</span>
+          <span>{t.btnRetake}</span>
         </button>
 
-        <span className="text-sm font-semibold text-white">調整四邊角點</span>
+        <span className="text-sm font-semibold text-white">{t.titleAdjustCorners}</span>
 
         <button
           type="button"
@@ -131,7 +131,7 @@ export const CornerOverlay: React.FC = () => {
           className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-pink-300 border border-pink-500/30"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          <span>{redetecting ? '偵測中...' : '自動偵測'}</span>
+          <span>{redetecting ? t.btnRedetecting : t.btnRedetect}</span>
         </button>
       </div>
 
@@ -145,7 +145,7 @@ export const CornerOverlay: React.FC = () => {
               className="h-28 w-28 rounded-full border-2 border-pink-400 shadow-2xl shadow-black"
             />
             <span className="rounded-full bg-slate-900/90 px-2 py-0.5 text-[10px] font-medium text-pink-300">
-              {CORNER_LABELS[draggingIdx]}角
+              {t.cornerLabels[draggingIdx]}{t.cornerSuffix}
             </span>
           </div>
         )}
@@ -188,7 +188,7 @@ export const CornerOverlay: React.FC = () => {
                 left: `${pt.x * 100}%`,
                 top: `${pt.y * 100}%`,
               }}
-              aria-label={`拖拉${CORNER_LABELS[idx]}角點`}
+              aria-label={t.cornerLabels[idx]}
               className={`absolute -translate-x-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full touch-none transition-transform ${
                 draggingIdx === idx ? 'scale-125' : ''
               }`}
@@ -202,7 +202,7 @@ export const CornerOverlay: React.FC = () => {
       {/* Format Selector & Confirm Bar */}
       <div className="safe-bottom space-y-3 bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-400">相紙規格</span>
+          <span className="text-xs text-slate-400">{t.labelFilmFormat}</span>
           <div className="flex gap-1.5">
             {INSTAX_FORMAT_LIST.map((spec) => (
               <button
@@ -228,7 +228,7 @@ export const CornerOverlay: React.FC = () => {
             className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 active:scale-95 transition"
           >
             <RotateCcw className="h-4 w-4" />
-            <span>重設</span>
+            <span>{t.btnReset}</span>
           </button>
 
           <button
@@ -237,7 +237,7 @@ export const CornerOverlay: React.FC = () => {
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition"
           >
             <Check className="h-4 w-4" />
-            <span>拉直並調色</span>
+            <span>{t.btnDeskewAndEnhance}</span>
           </button>
         </div>
       </div>

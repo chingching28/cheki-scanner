@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { INSTAX_FORMATS } from '../../constants/instaxFormats';
 import { renderChekiToBlob } from '../../engine/webglRenderer';
+import { useT } from '../../i18n/useI18n';
 import { ScannedItem, useScanStore } from '../../store/scanQueueStore';
 import { downloadAsZip, saveOrShareImages } from './exportImage';
 
@@ -36,6 +37,7 @@ async function ensureRenderedBlob(
 }
 
 export const QueueView: React.FC = () => {
+  const { t } = useT();
   const items = useScanStore((s) => s.items);
   const setScreen = useScanStore((s) => s.setScreen);
   const selectItem = useScanStore((s) => s.selectItem);
@@ -78,11 +80,11 @@ export const QueueView: React.FC = () => {
           className="flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
         >
           <Camera className="h-3.5 w-3.5" />
-          <span>繼續掃瞄</span>
+          <span>{t.btnScanMore}</span>
         </button>
 
         <span className="text-sm font-semibold text-white">
-          本次掃瞄佇列 ({items.length})
+          {t.titleQueue(items.length)}
         </span>
 
         <button
@@ -90,7 +92,7 @@ export const QueueView: React.FC = () => {
           onClick={clearQueue}
           className="text-xs font-medium text-rose-400 hover:text-rose-300"
         >
-          清空
+          {t.btnClear}
         </button>
       </div>
 
@@ -114,7 +116,7 @@ export const QueueView: React.FC = () => {
                 />
                 {!item.outputUrl && (
                   <span className="absolute left-2 top-2 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-slate-950">
-                    待確認拉直
+                    {t.badgePendingDeskew}
                   </span>
                 )}
               </button>
@@ -122,7 +124,7 @@ export const QueueView: React.FC = () => {
               <div className="flex items-center justify-between px-2.5 py-2">
                 <span className="text-[11px] font-medium text-slate-300">
                   {INSTAX_FORMATS[item.formatId].shortLabel} ·{' '}
-                  {item.cropMode === 'full' ? '白邊' : '純相片'}
+                  {item.cropMode === 'full' ? t.cropFullShort : t.cropPhotoShort}
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -177,14 +179,12 @@ export const QueueView: React.FC = () => {
               <Download className="h-4 w-4" />
             )}
             <span>
-              {exporting
-                ? '正在生成高清圖片...'
-                : `一次過儲存全部 (${items.length} 張)`}
+              {exporting ? t.btnRendering : t.btnSaveAll(items.length)}
             </span>
           </button>
         </div>
         <p className="text-center text-[11px] text-slate-400">
-          iPhone 用戶撳「儲存全部」後，喺系統選單揀「儲存影像」即可全部存入相簿
+          {t.iosSaveHint}
         </p>
       </div>
     </div>

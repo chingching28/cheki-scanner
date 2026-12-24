@@ -16,6 +16,8 @@ import {
   WebGLChekiRenderer,
   renderChekiToBlob,
 } from '../../engine/webglRenderer';
+import { TranslationDict } from '../../i18n/translations';
+import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { saveOrShareImages } from '../export/exportImage';
 
@@ -24,21 +26,30 @@ interface SliderConfig {
     EnhanceParams,
     'exposure' | 'contrast' | 'warmth' | 'saturation' | 'shadowLift' | 'sharpen'
   >;
-  label: string;
+  labelKey: keyof Pick<
+    TranslationDict,
+    | 'sliderExposure'
+    | 'sliderContrast'
+    | 'sliderWarmth'
+    | 'sliderSaturation'
+    | 'sliderShadow'
+    | 'sliderSharpen'
+  >;
   min: number;
   max: number;
 }
 
 const SLIDERS: SliderConfig[] = [
-  { key: 'exposure', label: '曝光', min: -1, max: 1 },
-  { key: 'contrast', label: '對比', min: -1, max: 1 },
-  { key: 'warmth', label: '色溫', min: -1, max: 1 },
-  { key: 'saturation', label: '飽和', min: -1, max: 1 },
-  { key: 'shadowLift', label: '暗部', min: 0, max: 1 },
-  { key: 'sharpen', label: '銳化', min: 0, max: 1 },
+  { key: 'exposure', labelKey: 'sliderExposure', min: -1, max: 1 },
+  { key: 'contrast', labelKey: 'sliderContrast', min: -1, max: 1 },
+  { key: 'warmth', labelKey: 'sliderWarmth', min: -1, max: 1 },
+  { key: 'saturation', labelKey: 'sliderSaturation', min: -1, max: 1 },
+  { key: 'shadowLift', labelKey: 'sliderShadow', min: 0, max: 1 },
+  { key: 'sharpen', labelKey: 'sliderSharpen', min: 0, max: 1 },
 ];
 
 export const EnhancePanel: React.FC = () => {
+  const { t } = useT();
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
@@ -130,7 +141,7 @@ export const EnhancePanel: React.FC = () => {
         const result = await saveOrShareImages([
           { blob, formatId: item.formatId, createdAt: item.createdAt },
         ]);
-        setToast(result === 'shared' ? '已開啟系統儲存選單' : '已下載高清拍立得圖片');
+        setToast(result === 'shared' ? t.toastShared : t.toastDownloaded);
         setTimeout(() => setToast(null), 2200);
       }
     } finally {
@@ -151,10 +162,10 @@ export const EnhancePanel: React.FC = () => {
           className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>調整角點</span>
+          <span>{t.btnAdjustCorners}</span>
         </button>
 
-        <span className="text-sm font-semibold text-white">拍立得調色與優化</span>
+        <span className="text-sm font-semibold text-white">{t.titleEnhance}</span>
 
         <button
           type="button"
@@ -167,7 +178,7 @@ export const EnhancePanel: React.FC = () => {
           className="flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 border border-white/10"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>重設</span>
+          <span>{t.btnReset}</span>
         </button>
       </div>
 
@@ -200,7 +211,7 @@ export const EnhancePanel: React.FC = () => {
               }`}
             >
               <Frame className="h-3.5 w-3.5" />
-              <span>保留白邊</span>
+              <span>{t.cropFullCard}</span>
             </button>
             <button
               type="button"
@@ -212,7 +223,7 @@ export const EnhancePanel: React.FC = () => {
               }`}
             >
               <ImageIcon className="h-3.5 w-3.5" />
-              <span>純相片</span>
+              <span>{t.cropPhotoOnly}</span>
             </button>
           </div>
 
@@ -228,13 +239,13 @@ export const EnhancePanel: React.FC = () => {
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>白邊白平衡 {item.enhance.autoWhiteBalance ? '開' : '關'}</span>
+            <span>{item.enhance.autoWhiteBalance ? t.autoWbOn : t.autoWbOff}</span>
           </button>
         </div>
 
         {/* Instax Format Switcher */}
         <div className="flex items-center justify-between">
-          <span className="text-[11px] text-slate-400">比例規格</span>
+          <span className="text-[11px] text-slate-400">{t.labelRatio}</span>
           <div className="flex gap-1.5">
             {INSTAX_FORMAT_LIST.map((spec) => (
               <button
@@ -266,14 +277,14 @@ export const EnhancePanel: React.FC = () => {
                   : 'bg-slate-800 text-slate-300'
               }`}
             >
-              {s.label}
+              {t[s.labelKey]}
             </button>
           ))}
         </div>
 
         {/* Active Slider Input */}
         <div className="flex items-center gap-3">
-          <span className="w-10 text-xs text-slate-400">{activeConfig.label}</span>
+          <span className="w-16 truncate text-xs text-slate-400">{t[activeConfig.labelKey]}</span>
           <input
             type="range"
             min={activeConfig.min}
@@ -299,7 +310,7 @@ export const EnhancePanel: React.FC = () => {
             className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-100 active:scale-95 transition disabled:opacity-50"
           >
             <Download className="h-4 w-4" />
-            <span>直接儲存</span>
+            <span>{t.btnSaveNow}</span>
           </button>
 
           <button
@@ -313,7 +324,7 @@ export const EnhancePanel: React.FC = () => {
             ) : (
               <Check className="h-4 w-4" />
             )}
-            <span>完成並加入佇列</span>
+            <span>{t.btnDoneAddToQueue}</span>
           </button>
         </div>
       </div>
