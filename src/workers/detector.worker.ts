@@ -214,16 +214,39 @@ function decodeOnnxOutput(
       });
     }
 
+    // If 3 corners are confident and 1 corner is weak (e.g. covered by marker ink or glare),
+    // reconstruct the 4th corner via parallelogram geometry: P_weak = P_adj1 + P_adj2 - P_opp
+    let reconstructedIdx = -1;
+    const weakIndices = peakConfs
+      .map((c, idx) => (c < 0.12 ? idx : -1))
+      .filter((idx) => idx >= 0);
+    const strongCount = peakConfs.filter((c) => c >= 0.18).length;
+
+    if (weakIndices.length === 1 && strongCount === 3) {
+      const wIdx = weakIndices[0];
+      const adj1 = pts[(wIdx + 1) % 4];
+      const opp = pts[(wIdx + 2) % 4];
+      const adj2 = pts[(wIdx + 3) % 4];
+      pts[wIdx] = {
+        x: Math.max(0.005, Math.min(0.995, adj1.x + adj2.x - opp.x)),
+        y: Math.max(0.005, Math.min(0.995, adj1.y + adj2.y - opp.y)),
+      };
+      reconstructedIdx = wIdx;
+    }
+
     const ordered = orderQuadCorners(pts);
     const minPeak = Math.min(...peakConfs);
     const avgPeak = peakConfs.reduce((a, b) => a + b, 0) / 4;
-    const valid = avgPeak > 0.08 && minPeak > 0.03 && isValidConvexQuad(ordered, 0.03);
+    const valid =
+      ((avgPeak > 0.1 && minPeak > 0.04) || reconstructedIdx >= 0) &&
+      isValidConvexQuad(ordered, 0.03);
 
+    const confList = peakConfs.map((c) => c.toFixed(2)).join(',');
     return {
       quad: valid ? ordered : getDefaultQuad(),
       confidence: avgPeak,
       detected: valid,
-      debug: `hm[${dims.join('x')}] avg=${avgPeak.toFixed(2)} min=${minPeak.toFixed(2)}`,
+      debug: `hm[${dims.join('x')}] c=[${confList}]${reconstructedIdx >= 0 ? ` fix#${reconstructedIdx}` : ''}`,
     };
   }
 
@@ -326,11 +349,11 @@ function detectChekiBorder(
 
     // Bright neutral white paper is strongly NOT background if background is colored or darker
     const isWhitePaper =
-      luma > 165 &&
-      chroma < 38 &&
+      luma > 175 &&
+      chroma < 26 &&
       (bgChroma > 32 || bgLuma < 145);
 
-    if (!isWhitePaper && dist < 52) {
+    if (!isWhitePaper && (dist < 62 || (bgChroma > 35 && chroma > 35))) {
       isBg[i] = 1;
     }
   }
