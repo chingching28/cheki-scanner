@@ -11,6 +11,7 @@
     "download-model": "mkdir -p public/models && curl -fL -o public/models/docaligner.onnx https://huggingface.co/kittypdf/DocAligner-ONNX/resolve/main/docaligner-lcnet100.onnx"
   },
   "dependencies": {
+    "dexie": "^4.4.7",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
     "onnxruntime-web": "^1.21.0",

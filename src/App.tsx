@@ -4,6 +4,7 @@ import { CameraView } from './features/camera/CameraView';
 import { CornerOverlay } from './features/editor/CornerOverlay';
 import { EnhancePanel } from './features/editor/EnhancePanel';
 import { QueueView } from './features/export/QueueView';
+import { GalleryView } from './features/gallery/GalleryView';
 import { useScanStore } from './store/scanQueueStore';
 import { detectorClient } from './workers/detectorClient';
 
@@ -44,6 +45,7 @@ export const App: React.FC = () => {
       {screen === 'corners' && <CornerOverlay />}
       {screen === 'enhance' && <EnhancePanel />}
       {screen === 'queue' && <QueueView />}
+      {screen === 'gallery' && <GalleryView />}
     </main>
   );
 };

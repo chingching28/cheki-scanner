@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Globe,
+  Grid,
   ImagePlus,
   Images,
   Sparkles,
@@ -391,9 +392,6 @@ export const CameraView: React.FC = () => {
                     : t.hintDetected
                   : t.hintAlignCenter}
               </div>
-              <div className="pointer-events-none max-w-full truncate rounded-full bg-black/60 px-3 py-0.5 font-mono text-[10px] text-slate-400">
-                {debugText || engineMessage}
-              </div>
             </div>
           </>
         )}
@@ -429,31 +427,43 @@ export const CameraView: React.FC = () => {
           <div className="h-full w-full rounded-full bg-white" />
         </button>
 
-        {/* Session Queue Button */}
-        <button
-          type="button"
-          onClick={() => items.length > 0 && setScreen('queue')}
-          disabled={items.length === 0}
-          className="relative flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition disabled:opacity-40"
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
-            {items.length > 0 && items[items.length - 1].outputUrl ? (
-              <img
-                src={items[items.length - 1].outputUrl}
-                alt="latest"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <Images className="h-5 w-5 text-slate-200" />
-            )}
-          </div>
+        {/* Album / Permanent Gallery Shortcut or Queue */}
+        <div className="flex items-center gap-3">
           {items.length > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-500 px-1 text-[10px] font-bold text-white">
-              {items.length}
-            </span>
+            <button
+              type="button"
+              onClick={() => setScreen('queue')}
+              className="relative flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
+                {items[items.length - 1].outputUrl ? (
+                  <img
+                    src={items[items.length - 1].outputUrl}
+                    alt="latest"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Images className="h-5 w-5 text-slate-200" />
+                )}
+              </div>
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-500 px-1 text-[10px] font-bold text-white">
+                {items.length}
+              </span>
+              <span className="text-[11px]">{t.btnScannedCount(items.length)}</span>
+            </button>
           )}
-          <span className="text-[11px]">{t.btnScannedCount(items.length)}</span>
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setScreen('gallery')}
+            className="flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10">
+              <Grid className="h-5 w-5 text-pink-300" />
+            </div>
+            <span className="text-[11px]">{t.navAlbum}</span>
+          </button>
+        </div>
 
         <input
           ref={fileInputRef}

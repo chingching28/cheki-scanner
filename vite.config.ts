@@ -10,21 +10,31 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'models/*.onnx', 'ort/*.wasm', 'ort/*.mjs'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'models/*.onnx', 'ort/*.wasm', 'ort/*.mjs'],
       manifest: {
-        name: 'ChekiScan — 拍立得自動掃瞄器',
+        name: 'ChekiScan — 拍立得自動掃瞄與相簿',
         short_name: 'ChekiScan',
-        description: '純本地離線 AI 拍立得自動掃瞄、透視拉直與白邊調色工具',
+        description: '純本地離線 AI 拍立得自動掃瞄、透視拉直與永久相簿管理工具',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',
         orientation: 'portrait',
         icons: [
           {
+            src: 'icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
             src: 'favicon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
           },
         ],
       },

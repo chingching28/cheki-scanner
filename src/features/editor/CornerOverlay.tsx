@@ -199,14 +199,6 @@ export const CornerOverlay: React.FC = () => {
             </button>
           ))}
         </div>
-
-        {(lastDebug || item.detectDebug) && (
-          <div className="pointer-events-none absolute bottom-2 inset-x-4 flex justify-center">
-            <span className="max-w-full truncate rounded-full bg-black/65 px-3 py-0.5 font-mono text-[10px] text-slate-400">
-              {lastDebug || item.detectDebug}
-            </span>
-          </div>
-        )}
       </div>
 
       {/* Format Selector & Confirm Bar */}

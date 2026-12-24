@@ -243,16 +243,69 @@ export const EnhancePanel: React.FC = () => {
           </button>
         </div>
 
-        {/* Instax Format Switcher */}
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] text-slate-400">{t.labelRatio}</span>
+        {/* One-Tap Cheki Style Presets */}
+        <div className="flex items-center justify-between gap-2">
           <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                updateActiveEnhance({
+                  autoWhiteBalance: true,
+                  exposure: 0.06,
+                  contrast: 0.08,
+                  warmth: 0,
+                  saturation: 0.06,
+                  shadowLift: 0.14,
+                  sharpen: 0.25,
+                })
+              }
+              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 active:scale-95 transition"
+            >
+              {t.presetNatural}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateActiveEnhance({
+                  autoWhiteBalance: true,
+                  exposure: 0.16,
+                  contrast: 0.12,
+                  warmth: -0.06,
+                  saturation: 0.12,
+                  shadowLift: 0.22,
+                  sharpen: 0.35,
+                })
+              }
+              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-slate-700 active:scale-95 transition"
+            >
+              {t.presetClear}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateActiveEnhance({
+                  autoWhiteBalance: false,
+                  exposure: 0.05,
+                  contrast: 0.14,
+                  warmth: 0.22,
+                  saturation: -0.05,
+                  shadowLift: 0.1,
+                  sharpen: 0.18,
+                })
+              }
+              className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-slate-700 active:scale-95 transition"
+            >
+              {t.presetWarm}
+            </button>
+          </div>
+
+          <div className="flex gap-1">
             {INSTAX_FORMAT_LIST.map((spec) => (
               <button
                 key={spec.id}
                 type="button"
                 onClick={() => updateActiveFormat(spec.id)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
                   item.formatId === spec.id
                     ? 'bg-sky-500 text-white'
                     : 'bg-slate-800 text-slate-400'

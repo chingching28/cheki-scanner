@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  BookmarkPlus,
   Camera,
   Download,
   FolderArchive,
@@ -10,9 +11,11 @@ import {
   Loader2,
 } from 'lucide-react';
 import { INSTAX_FORMATS } from '../../constants/instaxFormats';
+import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
 import { ScannedItem, useScanStore } from '../../store/scanQueueStore';
+import { SaveToAlbumModal } from '../gallery/SaveToAlbumModal';
 import { BatchProgress, processBatchFiles } from '../import/batchImport';
 import { downloadAsZip, saveOrShareImages } from './exportImage';
 
@@ -50,7 +53,27 @@ export const QueueView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
+
+  const handleSaveBatchToAlbum = async (
+    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>
+  ) => {
+    for (const item of items) {
+      const blob = await ensureRenderedBlob(item, setItemOutput);
+      await chekiRepository.save(
+        {
+          ...meta,
+          formatId: item.formatId,
+          cropMode: item.cropMode,
+        },
+        blob
+      );
+    }
+    setShowSaveModal(false);
+    clearQueue();
+    setScreen('gallery');
+  };
 
   const handleImportMore = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -190,17 +213,27 @@ export const QueueView: React.FC = () => {
         </div>
       </div>
 
-      {/* Batch Export Footer */}
+      {/* Batch Export & Save-to-Album Footer */}
       <div className="safe-bottom space-y-2 bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
-        <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          disabled={exporting || items.length === 0}
+          onClick={() => setShowSaveModal(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition disabled:opacity-50"
+        >
+          <BookmarkPlus className="h-4 w-4" />
+          <span>{t.btnSaveToAlbum} ({items.length})</span>
+        </button>
+
+        <div className="flex items-center gap-2">
           {items.length > 1 && (
             <button
               type="button"
               disabled={exporting}
               onClick={() => void handleExportAll(true)}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 active:scale-95 transition disabled:opacity-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-medium text-slate-200 active:scale-95 transition disabled:opacity-50"
             >
-              <FolderArchive className="h-4 w-4" />
+              <FolderArchive className="h-3.5 w-3.5" />
               <span>ZIP</span>
             </button>
           )}
@@ -209,14 +242,14 @@ export const QueueView: React.FC = () => {
             type="button"
             disabled={exporting || items.length === 0}
             onClick={() => void handleExportAll(false)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition disabled:opacity-50"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-semibold text-slate-100 active:scale-95 transition disabled:opacity-50"
           >
             {exporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : items.length > 1 ? (
-              <Share2 className="h-4 w-4" />
+              <Share2 className="h-3.5 w-3.5" />
             ) : (
-              <Download className="h-4 w-4" />
+              <Download className="h-3.5 w-3.5" />
             )}
             <span>
               {exporting ? t.btnRendering : t.btnSaveAll(items.length)}
@@ -227,6 +260,14 @@ export const QueueView: React.FC = () => {
           {t.iosSaveHint}
         </p>
       </div>
+
+      {showSaveModal && (
+        <SaveToAlbumModal
+          count={items.length}
+          onClose={() => setShowSaveModal(false)}
+          onConfirm={handleSaveBatchToAlbum}
+        />
+      )}
 
       {importing && batchProgress && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md px-6 text-center">

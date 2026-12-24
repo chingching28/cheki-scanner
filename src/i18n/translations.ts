@@ -28,6 +28,59 @@ export interface TranslationDict {
   batchScanning: (curr: number, total: number, found: number) => string;
   batchImportMore: string;
 
+  // Color presets
+  presetNatural: string;
+  presetClear: string;
+  presetWarm: string;
+
+  // Permanent Album / Gallery
+  navScan: string;
+  navAlbum: string;
+  btnSaveToAlbum: string;
+  saveModalTitle: (n: number) => string;
+  fieldMember: string;
+  fieldMemberPlaceholder: string;
+  fieldGroup: string;
+  fieldGroupPlaceholder: string;
+  fieldEvent: string;
+  fieldEventPlaceholder: string;
+  fieldDate: string;
+  fieldLocation: string;
+  fieldLocationPlaceholder: string;
+  fieldTags: string;
+  fieldTagsPlaceholder: string;
+  fieldMemo: string;
+  fieldMemoPlaceholder: string;
+  btnConfirmSaveAlbum: (n: number) => string;
+  btnCancel: string;
+  albumTitle: (n: number) => string;
+  albumEmptyTitle: string;
+  albumEmptyDesc: string;
+  viewGrid: string;
+  viewCalendar: string;
+  filterAll: string;
+  filterFavorites: string;
+  searchPlaceholder: string;
+  btnBackup: string;
+  backupTitle: string;
+  storageUsed: (mb: string) => string;
+  storagePersisted: string;
+  storageNotPersisted: string;
+  iosPwaHint: string;
+  btnExportZip: string;
+  btnImportZip: string;
+  backupImported: (n: number) => string;
+  detailFront: string;
+  detailBack: string;
+  btnAddBack: string;
+  btnReplaceBack: string;
+  btnExportPhoto: string;
+  btnEditInfo: string;
+  btnSaveChanges: string;
+  btnDeleteCheki: string;
+  confirmDelete: string;
+  noChekisOnDate: string;
+
   // Corners
   btnRetake: string;
   titleAdjustCorners: string;
@@ -90,6 +143,57 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     batchScanning: (curr, total, found) => `正在分析第 ${curr}/${total} 張相片（已切出 ${found} 張拍立得）...`,
     batchImportMore: '批次匯入',
 
+    presetNatural: '自然還原',
+    presetClear: '通透人像',
+    presetWarm: '復古暖調',
+
+    navScan: '掃瞄',
+    navAlbum: '相簿',
+    btnSaveToAlbum: '存入永久相簿',
+    saveModalTitle: (n) => `存入本地相簿 (${n} 張)`,
+    fieldMember: '成員名稱',
+    fieldMemberPlaceholder: '例如：成員名（可留空）',
+    fieldGroup: '團體',
+    fieldGroupPlaceholder: '例如：團體名稱',
+    fieldEvent: '活動名稱',
+    fieldEventPlaceholder: '例如：聖誕 Live / 生日祭',
+    fieldDate: '活動日期',
+    fieldLocation: '地點 / 場館',
+    fieldLocationPlaceholder: '例如：九龍灣 / 渋谷',
+    fieldTags: '標籤（逗號分隔）',
+    fieldTagsPlaceholder: '例如：簽名, 私服, 雙人',
+    fieldMemo: '備註 / 對話紀錄',
+    fieldMemoPlaceholder: '記低當時講咗咩...',
+    btnConfirmSaveAlbum: (n) => `確認存入相簿 (${n} 張)`,
+    btnCancel: '取消',
+    albumTitle: (n) => `拍立得相簿 (${n})`,
+    albumEmptyTitle: '相簿仲未有拍立得',
+    albumEmptyDesc: '掃瞄並拉直拍立得之後，撳「存入永久相簿」就可以離線收藏同按月曆重溫！',
+    viewGrid: '格仔',
+    viewCalendar: '月曆',
+    filterAll: '全部',
+    filterFavorites: '最愛',
+    searchPlaceholder: '搜尋成員、團體、活動、地點...',
+    btnBackup: '備份',
+    backupTitle: '本地相簿與備份',
+    storageUsed: (mb) => `已使用本地空間：${mb} MB`,
+    storagePersisted: '已啟用持久化保護',
+    storageNotPersisted: '建議加入主畫面 (PWA) 防止瀏覽器清快取',
+    iosPwaHint: 'iPhone 用戶請撳 Safari 分享 →「加入主畫面」，確保相簿永久保存且可完全離線開啟。',
+    btnExportZip: '一鍵匯出完整備份 (.zip)',
+    btnImportZip: '從備份檔還原 (.zip)',
+    backupImported: (n) => `已成功還原 ${n} 張拍立得！`,
+    detailFront: '正面',
+    detailBack: '背面簽名',
+    btnAddBack: '補掃 / 加入背面',
+    btnReplaceBack: '更換背面相片',
+    btnExportPhoto: '存去系統相簿',
+    btnEditInfo: '編輯資料',
+    btnSaveChanges: '儲存修改',
+    btnDeleteCheki: '刪除',
+    confirmDelete: '確定要由本地相簿刪除呢張拍立得？',
+    noChekisOnDate: '呢一日暫時未有拍立得紀錄',
+
     btnRetake: '重拍',
     titleAdjustCorners: '調整四邊角點',
     btnRedetect: '自動偵測',
@@ -148,6 +252,57 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     batchScanning: (curr, total, found) => `${curr}/${total} 枚目を解析中（${found}枚のチェキを検出）...`,
     batchImportMore: '追加読込',
 
+    presetNatural: 'ナチュラル',
+    presetClear: '透明感',
+    presetWarm: 'レトロ暖色',
+
+    navScan: 'スキャン',
+    navAlbum: 'アルバム',
+    btnSaveToAlbum: 'アルバムに保存',
+    saveModalTitle: (n) => `ローカルアルバムに保存 (${n}枚)`,
+    fieldMember: 'メンバー名',
+    fieldMemberPlaceholder: '例：メンバー名',
+    fieldGroup: 'グループ',
+    fieldGroupPlaceholder: '例：グループ名',
+    fieldEvent: 'イベント名',
+    fieldEventPlaceholder: '例：生誕祭 / 対バンライブ',
+    fieldDate: '日付',
+    fieldLocation: '会場 / 場所',
+    fieldLocationPlaceholder: '例：渋谷 / 新宿',
+    fieldTags: 'タグ（カンマ区切り）',
+    fieldTagsPlaceholder: '例：サインあり, 私服, 2ショット',
+    fieldMemo: 'メモ・会話記録',
+    fieldMemoPlaceholder: '話した内容や思い出...',
+    btnConfirmSaveAlbum: (n) => `アルバムに保存 (${n}枚)`,
+    btnCancel: 'キャンセル',
+    albumTitle: (n) => `チェキアルバム (${n})`,
+    albumEmptyTitle: 'まだチェキがありません',
+    albumEmptyDesc: 'スキャン後に「アルバムに保存」を押すと、オフラインで整理・カレンダー振り返りができます。',
+    viewGrid: '一覧',
+    viewCalendar: 'カレンダー',
+    filterAll: 'すべて',
+    filterFavorites: 'お気に入り',
+    searchPlaceholder: 'メンバー・グループ・イベントを検索...',
+    btnBackup: 'バックアップ',
+    backupTitle: 'ストレージとバックアップ',
+    storageUsed: (mb) => `使用中の容量：${mb} MB`,
+    storagePersisted: '永続ストレージ保護 ON',
+    storageNotPersisted: 'ホーム画面に追加するとデータが安全に保たれます',
+    iosPwaHint: 'iPhoneはSafariの共有→「ホーム画面に追加」で完全オフライン＆長期保存が可能です。',
+    btnExportZip: 'ZIPバックアップを書き出す',
+    btnImportZip: 'ZIPバックアップから復元',
+    backupImported: (n) => `${n}枚のチェキを復元しました！`,
+    detailFront: 'オモテ',
+    detailBack: 'ウラ面',
+    btnAddBack: 'ウラ面を追加',
+    btnReplaceBack: 'ウラ面を変更',
+    btnExportPhoto: '写真に保存',
+    btnEditInfo: '情報編集',
+    btnSaveChanges: '変更を保存',
+    btnDeleteCheki: '削除',
+    confirmDelete: 'このチェキをアルバムから削除しますか？',
+    noChekisOnDate: 'この日のチェキはありません',
+
     btnRetake: '撮り直す',
     titleAdjustCorners: '四隅を調整',
     btnRedetect: '自動検出',
@@ -205,6 +360,57 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     ariaCapture: 'Capture Cheki',
     batchScanning: (curr, total, found) => `Scanning photo ${curr}/${total} (${found} Chekis found)...`,
     batchImportMore: 'Add Photos',
+
+    presetNatural: 'Natural',
+    presetClear: 'Clear',
+    presetWarm: 'Warm Film',
+
+    navScan: 'Scan',
+    navAlbum: 'Album',
+    btnSaveToAlbum: 'Save to Album',
+    saveModalTitle: (n) => `Save to Local Album (${n})`,
+    fieldMember: 'Member',
+    fieldMemberPlaceholder: 'e.g. Member Name',
+    fieldGroup: 'Group',
+    fieldGroupPlaceholder: 'e.g. Group Name',
+    fieldEvent: 'Event',
+    fieldEventPlaceholder: 'e.g. Birthday Live / Tour',
+    fieldDate: 'Event Date',
+    fieldLocation: 'Venue / Location',
+    fieldLocationPlaceholder: 'e.g. Shibuya / Kowloon',
+    fieldTags: 'Tags (comma-separated)',
+    fieldTagsPlaceholder: 'e.g. signed, casual, 2shot',
+    fieldMemo: 'Notes / Conversation',
+    fieldMemoPlaceholder: 'What you talked about...',
+    btnConfirmSaveAlbum: (n) => `Save to Album (${n})`,
+    btnCancel: 'Cancel',
+    albumTitle: (n) => `Cheki Album (${n})`,
+    albumEmptyTitle: 'Your Album is Empty',
+    albumEmptyDesc: 'Scan Chekis and tap "Save to Album" to organize offline by member, event, and calendar.',
+    viewGrid: 'Grid',
+    viewCalendar: 'Calendar',
+    filterAll: 'All',
+    filterFavorites: 'Favorites',
+    searchPlaceholder: 'Search member, group, event, venue...',
+    btnBackup: 'Backup',
+    backupTitle: 'Local Storage & Backup',
+    storageUsed: (mb) => `Local storage used: ${mb} MB`,
+    storagePersisted: 'Persistent storage active',
+    storageNotPersisted: 'Add to Home Screen (PWA) to protect local data',
+    iosPwaHint: 'On iPhone, tap Safari Share → "Add to Home Screen" for full offline access and permanent storage.',
+    btnExportZip: 'Export Full Backup (.zip)',
+    btnImportZip: 'Restore from Backup (.zip)',
+    backupImported: (n) => `Restored ${n} Chekis!`,
+    detailFront: 'Front',
+    detailBack: 'Back Side',
+    btnAddBack: 'Add Back Side',
+    btnReplaceBack: 'Replace Back',
+    btnExportPhoto: 'Save to Photos',
+    btnEditInfo: 'Edit Info',
+    btnSaveChanges: 'Save Changes',
+    btnDeleteCheki: 'Delete',
+    confirmDelete: 'Delete this Cheki from your local album?',
+    noChekisOnDate: 'No Chekis recorded on this date',
 
     btnRetake: 'Retake',
     titleAdjustCorners: 'Adjust 4 Corners',

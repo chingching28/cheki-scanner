@@ -4,7 +4,7 @@ import { Quad, getDefaultQuad } from '../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, EnhanceParams } from '../engine/webglRenderer';
 import type { DetectorEngineMode } from '../workers/detector.worker';
 
-export type AppScreen = 'camera' | 'corners' | 'enhance' | 'queue';
+export type AppScreen = 'camera' | 'corners' | 'enhance' | 'queue' | 'gallery';
 
 export interface ScannedItem {
   id: string;
