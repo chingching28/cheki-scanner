@@ -18,13 +18,24 @@ export const App: React.FC = () => {
       setEngineStatus(res.ready, res.engine, res.message || '');
     });
 
-    // 2. Register PWA Service Worker for 100% offline usage
+    // 2. Register PWA Service Worker for 100% offline usage & auto-reload on update
     registerSW({
       immediate: true,
       onOfflineReady() {
         setOfflineReady(true);
       },
     });
+
+    let refreshing = false;
+    const onControllerChange = () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker?.addEventListener('controllerchange', onControllerChange);
+    return () => {
+      navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange);
+    };
   }, [setEngineStatus, setOfflineReady]);
 
   return (

@@ -29,6 +29,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        clientsClaim: true,
+        skipWaiting: true,
         maximumFileSizeToCacheInBytes: 30 * 1024 * 1024, // Allow caching ONNX & WASM up to 30MB
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,mjs,onnx}'],
         runtimeCaching: [

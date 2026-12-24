@@ -110,31 +110,63 @@ async function handleInit(msg: InitMessage) {
   }
 }
 
+interface LetterboxMeta {
+  scale: number;
+  padX: number;
+  padY: number;
+  newW: number;
+  newH: number;
+  targetSize: number;
+}
+
 /**
- * Resizes RGBA buffer to [1, 3, size, size] NCHW Float32 tensor in BGR order [0..1].
+ * Resizes RGBA buffer into [1, 3, size, size] NCHW Float32 tensor in RGB order [0..1]
+ * using aspect-preserving letterbox padding so tall Instax cards aren't distorted.
  */
 function preprocessRGBA(
   rgba: Uint8ClampedArray,
   srcW: number,
   srcH: number,
   targetSize: number
-): ort.Tensor {
+): { tensor: ort.Tensor; lb: LetterboxMeta } {
+  const scale = targetSize / Math.max(srcW, srcH);
+  const newW = Math.max(1, Math.round(srcW * scale));
+  const newH = Math.max(1, Math.round(srcH * scale));
+  const padX = Math.floor((targetSize - newW) / 2);
+  const padY = Math.floor((targetSize - newH) / 2);
+
   const plane = targetSize * targetSize;
   const data = new Float32Array(3 * plane);
+  // Fill padding with neutral dark-gray (0.45)
+  data.fill(0.45);
 
-  for (let y = 0; y < targetSize; y++) {
-    const sy = Math.min(srcH - 1, Math.floor(((y + 0.5) * srcH) / targetSize));
-    for (let x = 0; x < targetSize; x++) {
-      const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / targetSize));
+  for (let y = 0; y < newH; y++) {
+    const sy = Math.min(srcH - 1, Math.floor(((y + 0.5) * srcH) / newH));
+    const dy = y + padY;
+    for (let x = 0; x < newW; x++) {
+      const sx = Math.min(srcW - 1, Math.floor(((x + 0.5) * srcW) / newW));
+      const dx = x + padX;
       const srcIdx = (sy * srcW + sx) * 4;
-      const dstIdx = y * targetSize + x;
-      data[dstIdx] = rgba[srcIdx + 2] / 255.0; // B
+      const dstIdx = dy * targetSize + dx;
+      data[dstIdx] = rgba[srcIdx] / 255.0; // R
       data[plane + dstIdx] = rgba[srcIdx + 1] / 255.0; // G
-      data[2 * plane + dstIdx] = rgba[srcIdx] / 255.0; // R
+      data[2 * plane + dstIdx] = rgba[srcIdx + 2] / 255.0; // B
     }
   }
 
-  return new ort.Tensor('float32', data, [1, 3, targetSize, targetSize]);
+  return {
+    tensor: new ort.Tensor('float32', data, [1, 3, targetSize, targetSize]),
+    lb: { scale, padX, padY, newW, newH, targetSize },
+  };
+}
+
+function unpadPoint(nx: number, ny: number, lb: LetterboxMeta): Point2D {
+  const px = nx * lb.targetSize;
+  const py = ny * lb.targetSize;
+  return {
+    x: Math.max(0.005, Math.min(0.995, (px - lb.padX) / lb.newW)),
+    y: Math.max(0.005, Math.min(0.995, (py - lb.padY) / lb.newH)),
+  };
 }
 
 function sigmoid(x: number): number {
@@ -142,7 +174,8 @@ function sigmoid(x: number): number {
 }
 
 function decodeOnnxOutput(
-  tensor: ort.Tensor
+  tensor: ort.Tensor,
+  lb: LetterboxMeta
 ): { quad: Quad; confidence: number; detected: boolean; debug: string } {
   const dims = tensor.dims;
   const raw = tensor.data as Float32Array;
@@ -208,10 +241,7 @@ function decodeOnnxOutput(
       const fx = sumW > 1e-6 ? sumX / sumW : maxX;
       const fy = sumW > 1e-6 ? sumY / sumW : maxY;
 
-      pts.push({
-        x: Math.max(0.005, Math.min(0.995, (fx + 0.5) / hmW)),
-        y: Math.max(0.005, Math.min(0.995, (fy + 0.5) / hmH)),
-      });
+      pts.push(unpadPoint((fx + 0.5) / hmW, (fy + 0.5) / hmH, lb));
     }
 
     // If 3 corners are confident and 1 corner is weak (e.g. covered by marker ink or glare),
@@ -246,7 +276,7 @@ function decodeOnnxOutput(
       quad: valid ? ordered : getDefaultQuad(),
       confidence: avgPeak,
       detected: valid,
-      debug: `hm[${dims.join('x')}] c=[${confList}]${reconstructedIdx >= 0 ? ` fix#${reconstructedIdx}` : ''}`,
+      debug: `v5 hm[${dims.join('x')}] c=[${confList}]${reconstructedIdx >= 0 ? ` fix#${reconstructedIdx}` : ''}`,
     };
   }
 
@@ -258,10 +288,7 @@ function decodeOnnxOutput(
     const normDiv = maxCoord > 1.5 ? inputSize : 1;
 
     for (let i = 0; i < 4; i++) {
-      pts.push({
-        x: Math.max(0.005, Math.min(0.995, raw[i * 2] / normDiv)),
-        y: Math.max(0.005, Math.min(0.995, raw[i * 2 + 1] / normDiv)),
-      });
+      pts.push(unpadPoint(raw[i * 2] / normDiv, raw[i * 2 + 1] / normDiv, lb));
     }
     const ordered = orderQuadCorners(pts);
     const valid = isValidConvexQuad(ordered, 0.03);
@@ -485,12 +512,12 @@ async function runOnnxWithAutoSize(
   rgba: Uint8ClampedArray,
   srcW: number,
   srcH: number
-): Promise<ort.Tensor> {
+): Promise<{ output: ort.Tensor; lb: LetterboxMeta }> {
   if (!session) throw new Error('No ONNX session');
   try {
-    const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
+    const { tensor, lb } = preprocessRGBA(rgba, srcW, srcH, inputSize);
     const results = await session.run({ [session.inputNames[0]]: tensor });
-    return results[session.outputNames[0]];
+    return { output: results[session.outputNames[0]], lb };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const match = msg.match(/Expected:\s*(\d+)/i);
@@ -498,9 +525,9 @@ async function runOnnxWithAutoSize(
       const expected = parseInt(match[1], 10);
       if (expected >= 64 && expected <= 1024 && expected !== inputSize) {
         inputSize = expected;
-        const tensor = preprocessRGBA(rgba, srcW, srcH, inputSize);
+        const { tensor, lb } = preprocessRGBA(rgba, srcW, srcH, inputSize);
         const results = await session.run({ [session.inputNames[0]]: tensor });
-        return results[session.outputNames[0]];
+        return { output: results[session.outputNames[0]], lb };
       }
     }
     throw err;
@@ -515,8 +542,8 @@ async function handleDetect(msg: DetectMessage) {
 
   if (engineMode === 'onnx' && session) {
     try {
-      const output = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
-      const decoded = decodeOnnxOutput(output);
+      const { output, lb } = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
+      const decoded = decodeOnnxOutput(output, lb);
       if (decoded.detected) {
         post({
           type: 'detect-result',
