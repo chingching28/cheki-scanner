@@ -1,0 +1,312 @@
+import { CropMode, INSTAX_FORMATS, InstaxFormatId } from '../constants/instaxFormats';
+import { Quad, computeDestToSrcHomography } from './homography';
+import { NEUTRAL_WB_GAINS, WhiteBalanceGains } from './autoWhiteBalance';
+
+export interface EnhanceParams {
+  autoWhiteBalance: boolean;
+  wbGains: WhiteBalanceGains;
+  /** -1.0 to +1.0 */
+  exposure: number;
+  /** -1.0 to +1.0 */
+  contrast: number;
+  /** -1.0 to +1.0 */
+  warmth: number;
+  /** -1.0 to +1.0 */
+  saturation: number;
+  /** 0.0 to 1.0 */
+  sharpen: number;
+  /** 0.0 to 1.0 subtle shadow lift for Instax dark areas */
+  shadowLift: number;
+}
+
+export const DEFAULT_ENHANCE_PARAMS: EnhanceParams = {
+  autoWhiteBalance: true,
+  wbGains: NEUTRAL_WB_GAINS,
+  exposure: 0.06,
+  contrast: 0.08,
+  warmth: 0,
+  saturation: 0.06,
+  sharpen: 0.25,
+  shadowLift: 0.14,
+};
+
+const VERTEX_SHADER = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  // Map clip-space [-1..1] to UV [0..1] with top-left origin (v=0 at top)
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+in vec2 v_uv;
+out vec4 outColor;
+
+uniform sampler2D u_image;
+uniform mat3 u_homography;
+uniform vec2 u_texelSize;
+uniform vec3 u_wbGains;
+uniform float u_exposure;
+uniform float u_contrast;
+uniform float u_warmth;
+uniform float u_saturation;
+uniform float u_sharpen;
+uniform float u_shadowLift;
+
+vec2 warpUV(vec2 uv) {
+  vec3 p = u_homography * vec3(uv, 1.0);
+  return p.xy / p.z;
+}
+
+vec3 sampleWarped(vec2 uv) {
+  vec2 src = warpUV(uv);
+  if (src.x < 0.0 || src.x > 1.0 || src.y < 0.0 || src.y > 1.0) {
+    return vec3(1.0);
+  }
+  return texture(u_image, src).rgb;
+}
+
+void main() {
+  vec3 col = sampleWarped(v_uv);
+
+  // Subtle unsharp mask in warped output space
+  if (u_sharpen > 0.001) {
+    vec2 dx = vec2(u_texelSize.x, 0.0);
+    vec2 dy = vec2(0.0, u_texelSize.y);
+    vec3 blur = (
+      sampleWarped(v_uv - dx) +
+      sampleWarped(v_uv + dx) +
+      sampleWarped(v_uv - dy) +
+      sampleWarped(v_uv + dy)
+    ) * 0.25;
+    col = col + (col - blur) * (u_sharpen * 1.15);
+  }
+
+  // White-border Auto White Balance
+  col *= u_wbGains;
+
+  // Exposure
+  col *= pow(2.0, u_exposure * 0.85);
+
+  // Shadow lift (recovers dark Instax shadows without washing out highlights)
+  if (u_shadowLift > 0.001) {
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float shadowMask = pow(1.0 - clamp(luma, 0.0, 1.0), 2.2);
+    col += col * shadowMask * (u_shadowLift * 0.65) + vec3(shadowMask * u_shadowLift * 0.04);
+  }
+
+  // Warmth (temperature shift)
+  col.r *= (1.0 + u_warmth * 0.14);
+  col.b *= (1.0 - u_warmth * 0.14);
+
+  // Contrast around mid-gray
+  float c = 1.0 + u_contrast * 0.45;
+  col = (col - 0.5) * c + 0.5;
+
+  // Saturation
+  float luma2 = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(luma2), col, 1.0 + u_saturation * 0.65);
+
+  outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+export class WebGLChekiRenderer {
+  private canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext;
+  private program: WebGLProgram;
+  private texture: WebGLTexture | null = null;
+  private vao: WebGLVertexArrayObject | null = null;
+  private uniforms: Record<string, WebGLUniformLocation | null> = {};
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    const gl = canvas.getContext('webgl2', {
+      preserveDrawingBuffer: true,
+      antialias: true,
+      alpha: false,
+    });
+    if (!gl) {
+      throw new Error('WebGL2 is not supported on this browser');
+    }
+    this.gl = gl;
+    this.program = this.createProgram(VERTEX_SHADER, FRAGMENT_SHADER);
+    this.initGeometry();
+    this.cacheUniforms();
+  }
+
+  private compileShader(type: number, source: string): WebGLShader {
+    const shader = this.gl.createShader(type);
+    if (!shader) throw new Error('Failed to create shader');
+    this.gl.shaderSource(shader, source);
+    this.gl.compileShader(shader);
+    if (!this.gl.getShaderParameter(shader, this.gl.COMPILE_STATUS)) {
+      const log = this.gl.getShaderInfoLog(shader);
+      this.gl.deleteShader(shader);
+      throw new Error(`Shader compile error: ${log}`);
+    }
+    return shader;
+  }
+
+  private createProgram(vsSource: string, fsSource: string): WebGLProgram {
+    const vs = this.compileShader(this.gl.VERTEX_SHADER, vsSource);
+    const fs = this.compileShader(this.gl.FRAGMENT_SHADER, fsSource);
+    const program = this.gl.createProgram();
+    if (!program) throw new Error('Failed to create WebGL program');
+    this.gl.attachShader(program, vs);
+    this.gl.attachShader(program, fs);
+    this.gl.linkProgram(program);
+    if (!this.gl.getProgramParameter(program, this.gl.LINK_STATUS)) {
+      const log = this.gl.getProgramInfoLog(program);
+      throw new Error(`Program link error: ${log}`);
+    }
+    this.gl.deleteShader(vs);
+    this.gl.deleteShader(fs);
+    return program;
+  }
+
+  private initGeometry() {
+    const gl = this.gl;
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+
+    const posLoc = gl.getAttribLocation(this.program, 'a_pos');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+  }
+
+  private cacheUniforms() {
+    const names = [
+      'u_image',
+      'u_homography',
+      'u_texelSize',
+      'u_wbGains',
+      'u_exposure',
+      'u_contrast',
+      'u_warmth',
+      'u_saturation',
+      'u_sharpen',
+      'u_shadowLift',
+    ];
+    for (const name of names) {
+      this.uniforms[name] = this.gl.getUniformLocation(this.program, name);
+    }
+  }
+
+  public setSourceImage(source: HTMLImageElement | HTMLCanvasElement | ImageBitmap) {
+    const gl = this.gl;
+    if (this.texture) {
+      gl.deleteTexture(this.texture);
+    }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    this.texture = tex;
+  }
+
+  public render(
+    quad: Quad,
+    formatId: InstaxFormatId,
+    cropMode: CropMode,
+    params: EnhanceParams,
+    scaleFactor = 1
+  ) {
+    if (!this.texture) return;
+    const gl = this.gl;
+    const spec = INSTAX_FORMATS[formatId];
+    const baseRes = cropMode === 'full' ? spec.fullResolution : spec.photoResolution;
+    const width = Math.max(1, Math.round(baseRes.width * scaleFactor));
+    const height = Math.max(1, Math.round(baseRes.height * scaleFactor));
+
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+
+    const dstRect =
+      cropMode === 'full'
+        ? { uMin: 0, vMin: 0, uMax: 1, vMax: 1 }
+        : spec.photoWindowUV;
+
+    const H = computeDestToSrcHomography(quad, dstRect);
+    const wb = params.autoWhiteBalance ? params.wbGains : NEUTRAL_WB_GAINS;
+
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(this.program);
+    gl.bindVertexArray(this.vao);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.uniform1i(this.uniforms.u_image, 0);
+    gl.uniformMatrix3fv(this.uniforms.u_homography, false, H);
+    gl.uniform2f(this.uniforms.u_texelSize, 1 / width, 1 / height);
+    gl.uniform3f(this.uniforms.u_wbGains, wb.r, wb.g, wb.b);
+    gl.uniform1f(this.uniforms.u_exposure, params.exposure);
+    gl.uniform1f(this.uniforms.u_contrast, params.contrast);
+    gl.uniform1f(this.uniforms.u_warmth, params.warmth);
+    gl.uniform1f(this.uniforms.u_saturation, params.saturation);
+    gl.uniform1f(this.uniforms.u_sharpen, params.sharpen);
+    gl.uniform1f(this.uniforms.u_shadowLift, params.shadowLift);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+  }
+
+  public dispose() {
+    const gl = this.gl;
+    if (this.texture) gl.deleteTexture(this.texture);
+    if (this.vao) gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.program);
+    this.texture = null;
+  }
+}
+
+/**
+ * Renders a full-resolution Cheki output to a Blob (JPEG/PNG) using a fresh offscreen WebGL2 canvas.
+ */
+export async function renderChekiToBlob(
+  source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
+  quad: Quad,
+  formatId: InstaxFormatId,
+  cropMode: CropMode,
+  params: EnhanceParams,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
+  quality = 0.94
+): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  const renderer = new WebGLChekiRenderer(canvas);
+  try {
+    renderer.setSourceImage(source);
+    renderer.render(quad, formatId, cropMode, params, 1);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Failed to encode rendered Cheki'));
+        },
+        mimeType,
+        quality
+      );
+    });
+  } finally {
+    renderer.dispose();
+  }
+}

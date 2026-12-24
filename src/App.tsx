@@ -1,0 +1,40 @@
+import React, { useEffect } from 'react';
+import { registerSW } from 'virtual:pwa-register';
+import { CameraView } from './features/camera/CameraView';
+import { CornerOverlay } from './features/editor/CornerOverlay';
+import { EnhancePanel } from './features/editor/EnhancePanel';
+import { QueueView } from './features/export/QueueView';
+import { useScanStore } from './store/scanQueueStore';
+import { detectorClient } from './workers/detectorClient';
+
+export const App: React.FC = () => {
+  const screen = useScanStore((s) => s.screen);
+  const setEngineStatus = useScanStore((s) => s.setEngineStatus);
+  const setOfflineReady = useScanStore((s) => s.setOfflineReady);
+
+  useEffect(() => {
+    // 1. Initialize ONNX Runtime Web Worker (with automatic fallback)
+    void detectorClient.init().then((res) => {
+      setEngineStatus(res.ready, res.engine, res.message || '');
+    });
+
+    // 2. Register PWA Service Worker for 100% offline usage
+    registerSW({
+      immediate: true,
+      onOfflineReady() {
+        setOfflineReady(true);
+      },
+    });
+  }, [setEngineStatus, setOfflineReady]);
+
+  return (
+    <main className="h-full w-full overflow-hidden bg-slate-950 text-slate-50">
+      {screen === 'camera' && <CameraView />}
+      {screen === 'corners' && <CornerOverlay />}
+      {screen === 'enhance' && <EnhancePanel />}
+      {screen === 'queue' && <QueueView />}
+    </main>
+  );
+};
+
+export default App;

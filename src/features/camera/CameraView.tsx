@@ -1,0 +1,388 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  ImagePlus,
+  Images,
+  Sparkles,
+  Zap,
+  ZapOff,
+  WifiOff,
+  Loader2,
+} from 'lucide-react';
+import { suggestInstaxFormat } from '../../constants/instaxFormats';
+import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
+import {
+  Quad,
+  estimateQuadAspectRatio,
+  getDefaultQuad,
+} from '../../engine/homography';
+import { DEFAULT_ENHANCE_PARAMS } from '../../engine/webglRenderer';
+import { useScanStore } from '../../store/scanQueueStore';
+import { detectorClient } from '../../workers/detectorClient';
+import { useFrameStabilizer } from './useFrameStabilizer';
+
+export const CameraView: React.FC = () => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const busyDetectRef = useRef(false);
+
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [autoCapture, setAutoCapture] = useState(true);
+  const [liveQuad, setLiveQuad] = useState<Quad | null>(null);
+  const [stability, setStability] = useState(0);
+  const [importing, setImporting] = useState(false);
+
+  const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
+
+  const engineMode = useScanStore((s) => s.engineMode);
+  const engineReady = useScanStore((s) => s.engineReady);
+  const offlineReady = useScanStore((s) => s.offlineReady);
+  const items = useScanStore((s) => s.items);
+  const addItem = useScanStore((s) => s.addItem);
+  const setScreen = useScanStore((s) => s.setScreen);
+
+  const captureVideoFrame = useCallback(
+    async (detectedQuad?: Quad | null) => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth || !video.videoHeight) return;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0);
+
+      let quad = detectedQuad ?? null;
+      if (!quad) {
+        const res = await detectorClient.detectFromSource(canvas, 320);
+        quad = res.detected ? res.quad : getDefaultQuad();
+      }
+
+      const ratio = estimateQuadAspectRatio(quad, canvas.width, canvas.height);
+      const formatId = suggestInstaxFormat(ratio);
+      const wbGains = computeWhiteBorderAWB(canvas, quad, formatId);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.95)
+      );
+      if (!blob) return;
+
+      const sourceUrl = URL.createObjectURL(blob);
+      addItem(
+        {
+          sourceUrl,
+          sourceWidth: canvas.width,
+          sourceHeight: canvas.height,
+          quad,
+          formatId,
+          cropMode: 'full',
+          enhance: {
+            ...DEFAULT_ENHANCE_PARAMS,
+            wbGains,
+          },
+        },
+        true
+      );
+      resetStabilizer();
+      setScreen('corners');
+    },
+    [addItem, resetStabilizer, setScreen]
+  );
+
+  // Initialize rear camera
+  useEffect(() => {
+    let active = true;
+
+    async function startCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError('此瀏覽器不支援即時鏡頭，請使用下方「相簿匯入」功能。');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        setCameraError(null);
+      } catch {
+        setCameraError('無法開啟相機（請檢查權限或改用「相簿匯入」高畫質掃瞄）。');
+      }
+    }
+
+    void startCamera();
+
+    return () => {
+      active = false;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  // Periodic live detection loop (~6-7 fps)
+  useEffect(() => {
+    if (!engineReady || cameraError) return;
+
+    const timer = window.setInterval(async () => {
+      const video = videoRef.current;
+      if (
+        busyDetectRef.current ||
+        !video ||
+        video.readyState < 2 ||
+        !video.videoWidth
+      ) {
+        return;
+      }
+      busyDetectRef.current = true;
+      try {
+        const res = await detectorClient.detectFromSource(video, 256);
+        const stab = updateStabilizer(res.detected, res.quad);
+        setLiveQuad(stab.smoothedQuad);
+        setStability(stab.stabilityProgress);
+        if (autoCapture && stab.shouldAutoCapture && stab.smoothedQuad) {
+          await captureVideoFrame(stab.smoothedQuad);
+        }
+      } finally {
+        busyDetectRef.current = false;
+      }
+    }, 150);
+
+    return () => window.clearInterval(timer);
+  }, [engineReady, cameraError, autoCapture, updateStabilizer, captureVideoFrame]);
+
+  // Multi-file album import
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setImporting(true);
+
+    try {
+      let firstId: string | null = null;
+      for (const file of files) {
+        const sourceUrl = URL.createObjectURL(file);
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = sourceUrl;
+        });
+
+        const res = await detectorClient.detectFromSource(img, 320);
+        const quad = res.detected ? res.quad : getDefaultQuad();
+        const ratio = estimateQuadAspectRatio(quad, img.naturalWidth, img.naturalHeight);
+        const formatId = suggestInstaxFormat(ratio);
+        const wbGains = computeWhiteBorderAWB(img, quad, formatId);
+
+        const id = addItem(
+          {
+            sourceUrl,
+            sourceWidth: img.naturalWidth,
+            sourceHeight: img.naturalHeight,
+            quad,
+            formatId,
+            cropMode: 'full',
+            enhance: {
+              ...DEFAULT_ENHANCE_PARAMS,
+              wbGains,
+            },
+          },
+          firstId === null
+        );
+        if (!firstId) firstId = id;
+      }
+      setScreen('corners');
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div className="relative flex h-full w-full flex-col bg-slate-950">
+      {/* Top Status Bar */}
+      <div className="safe-top absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-slate-950/85 to-transparent px-4 pb-6 pt-3">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-medium backdrop-blur-md border border-white/10">
+            <Sparkles className="h-3.5 w-3.5 text-pink-400" />
+            <span>
+              {engineMode === 'onnx' ? 'ONNX AI 偵測' : '內建邊緣偵測'}
+            </span>
+          </div>
+          {offlineReady && (
+            <div className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-300 border border-emerald-500/30">
+              <WifiOff className="h-3 w-3" />
+              <span>離線就緒</span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAutoCapture((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium backdrop-blur-md border transition ${
+            autoCapture
+              ? 'bg-pink-500/25 text-pink-200 border-pink-400/40'
+              : 'bg-slate-900/80 text-slate-300 border-white/10'
+          }`}
+        >
+          {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
+          <span>{autoCapture ? '自動影相：開' : '自動影相：關'}</span>
+        </button>
+      </div>
+
+      {/* Camera Viewfinder */}
+      <div className="relative flex-1 overflow-hidden bg-black">
+        {cameraError ? (
+          <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+            <div className="mb-4 rounded-2xl bg-slate-900 p-4 border border-white/10">
+              <Camera className="h-10 w-10 text-slate-400" />
+            </div>
+            <p className="mb-2 text-base font-semibold text-slate-100">相簿高畫質掃瞄模式</p>
+            <p className="mb-6 max-w-xs text-sm text-slate-400">{cameraError}</p>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-2 rounded-full bg-pink-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/30 active:scale-95 transition"
+            >
+              <ImagePlus className="h-4 w-4" />
+              <span>從相簿揀選拍立得相片</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className="h-full w-full object-cover"
+            />
+
+            {/* Live AI Quad Overlay */}
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            >
+              {liveQuad && (
+                <>
+                  <polygon
+                    points={liveQuad.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                    fill={stability > 0.5 ? 'rgba(236,72,153,0.18)' : 'rgba(56,189,248,0.12)'}
+                    stroke={stability > 0.5 ? '#ec4899' : '#38bdf8'}
+                    strokeWidth="0.7"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {liveQuad.map((p, idx) => (
+                    <circle
+                      key={idx}
+                      cx={p.x * 100}
+                      cy={p.y * 100}
+                      r="1.4"
+                      fill="#ffffff"
+                      stroke="#ec4899"
+                      strokeWidth="0.6"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                </>
+              )}
+            </svg>
+
+            {/* Stability hint pill */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+              <div className="rounded-full bg-slate-950/75 px-4 py-1.5 text-xs text-slate-200 backdrop-blur-md border border-white/10">
+                {liveQuad
+                  ? stability > 0.35 && autoCapture
+                    ? `保持穩定，自動掃瞄中 ${Math.round(stability * 100)}%...`
+                    : '已偵測到拍立得邊框，撳快門或保持穩定'
+                  : '將拍立得置於鏡頭中央（深色背景效果更佳）'}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Bottom Controls */}
+      <div className="safe-bottom z-20 flex items-center justify-around bg-slate-950 px-6 pt-4 pb-4 border-t border-white/10">
+        {/* Album Multi-Import */}
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+          className="flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10">
+            {importing ? (
+              <Loader2 className="h-5 w-5 animate-spin text-pink-400" />
+            ) : (
+              <ImagePlus className="h-5 w-5 text-slate-200" />
+            )}
+          </div>
+          <span className="text-[11px]">相簿匯入</span>
+        </button>
+
+        {/* Shutter Button */}
+        <button
+          type="button"
+          disabled={!!cameraError || importing}
+          onClick={() => void captureVideoFrame(liveQuad)}
+          aria-label="拍攝拍立得"
+          className="relative flex h-18 w-18 items-center justify-center rounded-full border-4 border-white/90 p-1 active:scale-95 transition disabled:opacity-35"
+        >
+          <div className="h-full w-full rounded-full bg-white" />
+        </button>
+
+        {/* Session Queue Button */}
+        <button
+          type="button"
+          onClick={() => items.length > 0 && setScreen('queue')}
+          disabled={items.length === 0}
+          className="relative flex flex-col items-center gap-1 text-slate-300 active:scale-95 transition disabled:opacity-40"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
+            {items.length > 0 && items[items.length - 1].outputUrl ? (
+              <img
+                src={items[items.length - 1].outputUrl}
+                alt="latest"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Images className="h-5 w-5 text-slate-200" />
+            )}
+          </div>
+          {items.length > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-500 px-1 text-[10px] font-bold text-white">
+              {items.length}
+            </span>
+          )}
+          <span className="text-[11px]">已掃 ({items.length})</span>
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleFileChange}
+          className="hidden"
+        />
+      </div>
+    </div>
+  );
+};

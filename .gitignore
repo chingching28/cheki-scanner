@@ -1,0 +1,15 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Binary AI / WASM assets (generated automatically in CI / via npm scripts)
+public/ort/
+public/models/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+*.log

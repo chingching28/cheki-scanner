@@ -1,0 +1,192 @@
+import React, { useState } from 'react';
+import {
+  Camera,
+  Download,
+  FolderArchive,
+  Share2,
+  SlidersHorizontal,
+  Trash2,
+  Loader2,
+} from 'lucide-react';
+import { INSTAX_FORMATS } from '../../constants/instaxFormats';
+import { renderChekiToBlob } from '../../engine/webglRenderer';
+import { ScannedItem, useScanStore } from '../../store/scanQueueStore';
+import { downloadAsZip, saveOrShareImages } from './exportImage';
+
+async function ensureRenderedBlob(
+  item: ScannedItem,
+  setItemOutput: (id: string, blob: Blob) => void
+): Promise<Blob> {
+  if (item.outputBlob) return item.outputBlob;
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = reject;
+    el.src = item.sourceUrl;
+  });
+  const blob = await renderChekiToBlob(
+    img,
+    item.quad,
+    item.formatId,
+    item.cropMode,
+    item.enhance
+  );
+  setItemOutput(item.id, blob);
+  return blob;
+}
+
+export const QueueView: React.FC = () => {
+  const items = useScanStore((s) => s.items);
+  const setScreen = useScanStore((s) => s.setScreen);
+  const selectItem = useScanStore((s) => s.selectItem);
+  const setItemOutput = useScanStore((s) => s.setItemOutput);
+  const removeItem = useScanStore((s) => s.removeItem);
+  const clearQueue = useScanStore((s) => s.clearQueue);
+
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportAll = async (forceZip = false) => {
+    if (items.length === 0) return;
+    setExporting(true);
+    try {
+      const rendered = [];
+      for (const item of items) {
+        const blob = await ensureRenderedBlob(item, setItemOutput);
+        rendered.push({
+          blob,
+          formatId: item.formatId,
+          createdAt: item.createdAt,
+        });
+      }
+      if (forceZip) {
+        await downloadAsZip(rendered);
+      } else {
+        await saveOrShareImages(rendered);
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="flex h-full w-full flex-col bg-slate-950">
+      {/* Header */}
+      <div className="safe-top flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <button
+          type="button"
+          onClick={() => setScreen('camera')}
+          className="flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/10"
+        >
+          <Camera className="h-3.5 w-3.5" />
+          <span>繼續掃瞄</span>
+        </button>
+
+        <span className="text-sm font-semibold text-white">
+          本次掃瞄佇列 ({items.length})
+        </span>
+
+        <button
+          type="button"
+          onClick={clearQueue}
+          className="text-xs font-medium text-rose-400 hover:text-rose-300"
+        >
+          清空
+        </button>
+      </div>
+
+      {/* Grid */}
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="group relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 border border-white/10"
+            >
+              <button
+                type="button"
+                onClick={() => selectItem(item.id, 'enhance')}
+                className="relative aspect-[54/86] w-full overflow-hidden bg-slate-950"
+              >
+                <img
+                  src={item.outputUrl ?? item.sourceUrl}
+                  alt="scanned cheki"
+                  className="h-full w-full object-contain"
+                />
+                {!item.outputUrl && (
+                  <span className="absolute left-2 top-2 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-slate-950">
+                    待確認拉直
+                  </span>
+                )}
+              </button>
+
+              <div className="flex items-center justify-between px-2.5 py-2">
+                <span className="text-[11px] font-medium text-slate-300">
+                  {INSTAX_FORMATS[item.formatId].shortLabel} ·{' '}
+                  {item.cropMode === 'full' ? '白邊' : '純相片'}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => selectItem(item.id, 'corners')}
+                    aria-label="重新編輯"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.id)}
+                    aria-label="刪除"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Batch Export Footer */}
+      <div className="safe-bottom space-y-2 bg-slate-900/95 px-4 pt-3 pb-4 border-t border-white/10">
+        <div className="flex items-center gap-2.5">
+          {items.length > 1 && (
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExportAll(true)}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 active:scale-95 transition disabled:opacity-50"
+            >
+              <FolderArchive className="h-4 w-4" />
+              <span>ZIP</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={exporting || items.length === 0}
+            onClick={() => void handleExportAll(false)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-pink-500 py-3 text-sm font-semibold text-white shadow-lg shadow-pink-500/25 active:scale-95 transition disabled:opacity-50"
+          >
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : items.length > 1 ? (
+              <Share2 className="h-4 w-4" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>
+              {exporting
+                ? '正在生成高清圖片...'
+                : `一次過儲存全部 (${items.length} 張)`}
+            </span>
+          </button>
+        </div>
+        <p className="text-center text-[11px] text-slate-400">
+          iPhone 用戶撳「儲存全部」後，喺系統選單揀「儲存影像」即可全部存入相簿
+        </p>
+      </div>
+    </div>
+  );
+};
