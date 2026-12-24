@@ -22,6 +22,7 @@ export const CornerOverlay: React.FC = () => {
   const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const [redetecting, setRedetecting] = useState(false);
+  const [lastDebug, setLastDebug] = useState<string>('');
 
   // Draw 2.5x magnifying loupe when dragging a corner
   useEffect(() => {
@@ -88,6 +89,7 @@ export const CornerOverlay: React.FC = () => {
     setRedetecting(true);
     try {
       const res = await detectorClient.detectFromSource(imgRef.current, 320);
+      setLastDebug(`${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`);
       updateActiveQuad(res.detected ? res.quad : getDefaultQuad());
     } finally {
       setRedetecting(false);
@@ -197,6 +199,14 @@ export const CornerOverlay: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {(lastDebug || item.detectDebug) && (
+          <div className="pointer-events-none absolute bottom-2 inset-x-4 flex justify-center">
+            <span className="max-w-full truncate rounded-full bg-black/65 px-3 py-0.5 font-mono text-[10px] text-slate-400">
+              {lastDebug || item.detectDebug}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Format Selector & Confirm Bar */}

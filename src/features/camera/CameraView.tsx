@@ -72,9 +72,11 @@ export const CameraView: React.FC = () => {
       ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
       let quad = detectedQuad ?? null;
+      let detectDebug = '';
       if (!quad) {
         const res = await detectorClient.detectFromSource(canvas, 320);
         quad = res.detected ? res.quad : getDefaultQuad();
+        detectDebug = `${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`;
       }
 
       const ratio = estimateQuadAspectRatio(quad, canvas.width, canvas.height);
@@ -95,6 +97,7 @@ export const CameraView: React.FC = () => {
           quad,
           formatId,
           cropMode: 'full',
+          detectDebug,
           enhance: {
             ...DEFAULT_ENHANCE_PARAMS,
             wbGains,
@@ -255,6 +258,7 @@ export const CameraView: React.FC = () => {
             quad,
             formatId,
             cropMode: 'full',
+            detectDebug: `${res.engine} ${res.inferenceMs}ms | ${res.debug ?? ''}`,
             enhance: {
               ...DEFAULT_ENHANCE_PARAMS,
               wbGains,

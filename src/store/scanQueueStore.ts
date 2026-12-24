@@ -16,6 +16,7 @@ export interface ScannedItem {
   formatId: InstaxFormatId;
   cropMode: CropMode;
   enhance: EnhanceParams;
+  detectDebug?: string;
   /** Final rendered JPEG blob URL for session queue & batch export */
   outputBlob?: Blob;
   outputUrl?: string;
