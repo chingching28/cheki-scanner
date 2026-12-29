@@ -26,53 +26,118 @@ export const CornerOverlay: React.FC = () => {
 
   const item = items.find((it) => it.id === activeItemId);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const loupeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const [redetecting, setRedetecting] = useState(false);
   const [history, setHistory] = useState<Quad[]>([]);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
+    w: item?.sourceWidth || 0,
+    h: item?.sourceHeight || 0,
+  });
+
+  // Sync naturalSize when active item changes (prefer real img.naturalWidth/Height if already loaded)
+  useEffect(() => {
+    if (!item) return;
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth && img.naturalHeight) {
+      setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+    } else {
+      setNaturalSize({
+        w: item.sourceWidth || 0,
+        h: item.sourceHeight || 0,
+      });
+    }
+  }, [item?.id, item?.sourceWidth, item?.sourceHeight]);
+
+  // Measure available stage area so the image box fits with exact natural aspect ratio
+  // (prevents iOS Safari object-contain letterboxing mismatch between image and quad overlay)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const style = window.getComputedStyle(el);
+      const padX =
+        (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const padY =
+        (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      setStageSize({
+        w: Math.max(0, el.clientWidth - padX),
+        h: Math.max(0, el.clientHeight - padY),
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const pushHistory = (q: Quad) => {
     setHistory((prev) => [...prev.slice(-15), q]);
   };
 
   // Draw 2.5x magnifying loupe when dragging a corner
+  // Uses translate + scale + 3-arg drawImage to avoid Safari/WebKit 9-arg out-of-bounds clamping bug
   useEffect(() => {
     if (draggingIdx === null || !item || !imgRef.current || !loupeCanvasRef.current) return;
     const img = imgRef.current;
     const canvas = loupeCanvasRef.current;
     const ctx = canvas.getContext('2d');
-    if (!ctx || !img.naturalWidth) return;
+    if (!ctx || !img.naturalWidth || !img.naturalHeight) return;
 
     const pt = item.quad[draggingIdx];
-    const size = 128;
-    canvas.width = size;
-    canvas.height = size;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pxSize = Math.round(112 * dpr);
+    if (canvas.width !== pxSize || canvas.height !== pxSize) {
+      canvas.width = pxSize;
+      canvas.height = pxSize;
+    }
 
     const srcRadius = Math.max(40, Math.min(img.naturalWidth, img.naturalHeight) * 0.08);
-    const sx = pt.x * img.naturalWidth - srcRadius;
-    const sy = pt.y * img.naturalHeight - srcRadius;
+    const zoomScale = pxSize / (srcRadius * 2);
 
     ctx.fillStyle = '#33262b';
-    ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(img, sx, sy, srcRadius * 2, srcRadius * 2, 0, 0, size, size);
+    ctx.fillRect(0, 0, pxSize, pxSize);
 
+    ctx.save();
+    ctx.translate(pxSize / 2, pxSize / 2);
+    ctx.scale(zoomScale, zoomScale);
+    ctx.drawImage(img, -pt.x * img.naturalWidth, -pt.y * img.naturalHeight);
+    ctx.restore();
+
+    const arm = Math.round(14 * dpr);
     ctx.strokeStyle = '#ff7aa8';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2 * dpr;
     ctx.beginPath();
-    ctx.moveTo(size / 2 - 14, size / 2);
-    ctx.lineTo(size / 2 + 14, size / 2);
-    ctx.moveTo(size / 2, size / 2 - 14);
-    ctx.lineTo(size / 2, size / 2 + 14);
+    ctx.moveTo(pxSize / 2 - arm, pxSize / 2);
+    ctx.lineTo(pxSize / 2 + arm, pxSize / 2);
+    ctx.moveTo(pxSize / 2, pxSize / 2 - arm);
+    ctx.lineTo(pxSize / 2, pxSize / 2 + arm);
     ctx.stroke();
   }, [draggingIdx, item]);
 
   if (!item) return null;
 
+  // Compute exact fitted display box so img, svg, and corner handles share 1:1 pixel bounds
+  const fittedBox = (() => {
+    const nw = naturalSize.w || item.sourceWidth;
+    const nh = naturalSize.h || item.sourceHeight;
+    if (!nw || !nh || !stageSize.w || !stageSize.h) return null;
+    const scale = Math.min(stageSize.w / nw, stageSize.h / nh);
+    return {
+      width: Math.max(1, Math.round(nw * scale)),
+      height: Math.max(1, Math.round(nh * scale)),
+    };
+  })();
+
   const updatePointFromClient = (idx: number, clientX: number, clientY: number) => {
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
+    const target = boxRef.current ?? imgRef.current;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
     const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
@@ -128,7 +193,7 @@ export const CornerOverlay: React.FC = () => {
       onPointerCancel={handlePointerUp}
     >
       {/* Header */}
-      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
+      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 py-2">
         <button type="button" onClick={() => setScreen('camera')} className="back">
           <ChevronLeft className="h-4 w-4" />
           <span>{t.btnRetake}</span>
@@ -158,7 +223,10 @@ export const CornerOverlay: React.FC = () => {
       </div>
 
       {/* Dark Stage + Draggable Quad */}
-      <div className="relative mx-4 my-2.5 flex flex-1 items-center justify-center overflow-hidden rounded-[26px] bg-gradient-to-b from-[#50363d] to-[#33262b] p-5">
+      <div
+        ref={stageRef}
+        className="relative mx-4 my-2.5 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[26px] bg-gradient-to-b from-[#50363d] to-[#33262b] p-5"
+      >
         {draggingIdx !== null && (
           <div className="pointer-events-none absolute left-3 top-3 z-30 flex flex-col items-center gap-1">
             <canvas
@@ -172,13 +240,27 @@ export const CornerOverlay: React.FC = () => {
           </div>
         )}
 
-        <div className="relative max-h-full max-w-full touch-none">
+        <div
+          ref={boxRef}
+          className="relative shrink-0 touch-none"
+          style={
+            fittedBox
+              ? { width: `${fittedBox.width}px`, height: `${fittedBox.height}px` }
+              : { maxWidth: '100%', maxHeight: '100%' }
+          }
+        >
           <img
             ref={imgRef}
             src={item.sourceUrl}
             alt="source cheki"
             draggable={false}
-            className="block max-h-[52vh] max-w-full rounded-xl object-contain"
+            onLoad={(e) => {
+              const el = e.currentTarget;
+              if (el.naturalWidth && el.naturalHeight) {
+                setNaturalSize({ w: el.naturalWidth, h: el.naturalHeight });
+              }
+            }}
+            className="block h-full w-full rounded-xl"
           />
 
           <svg
@@ -219,7 +301,7 @@ export const CornerOverlay: React.FC = () => {
       </div>
 
       {/* Bottom Controls */}
-      <div className="safe-bottom space-y-3 border-t-2 border-dashed border-[var(--line)] bg-white px-4 pt-3 pb-3">
+      <div className="safe-bottom space-y-3 border-t-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 pt-3 pb-3">
         <div className="mx-auto max-w-md space-y-2.5">
           {/* Format & Safety-Net Tools */}
           <div className="flex flex-wrap items-center justify-between gap-2">

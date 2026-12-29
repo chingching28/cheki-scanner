@@ -27,6 +27,7 @@ import { useFrameStabilizer } from './useFrameStabilizer';
 type CamLifecycleState = 'loading' | 'searching' | 'locked' | 'error';
 
 export const CameraView: React.FC = () => {
+  const viewfinderRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -39,6 +40,7 @@ export const CameraView: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [viewfinderSize, setViewfinderSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [zoom, setZoom] = useState<number>(1);
   const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2, 3]);
   const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
@@ -191,6 +193,19 @@ export const CameraView: React.FC = () => {
     };
   }, [retryTick]);
 
+  // Measure viewfinder bounds so <video> and <svg> overlay share 1:1 pixel dimensions
+  useEffect(() => {
+    const el = viewfinderRef.current;
+    if (!el) return;
+    const measure = () => {
+      setViewfinderSize({ w: el.clientWidth, h: el.clientHeight });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Periodic live detection loop (~6-7 fps)
   useEffect(() => {
     if (!engineReady || camPhase === 'loading' || camPhase === 'error') return;
@@ -238,6 +253,16 @@ export const CameraView: React.FC = () => {
   };
 
   const isLive = camPhase === 'searching' || camPhase === 'locked';
+  const fittedVideoBox = (() => {
+    if (!videoAspect.w || !videoAspect.h || !viewfinderSize.w || !viewfinderSize.h) {
+      return null;
+    }
+    const scale = Math.min(viewfinderSize.w / videoAspect.w, viewfinderSize.h / videoAspect.h);
+    return {
+      width: Math.max(1, Math.round(videoAspect.w * scale)),
+      height: Math.max(1, Math.round(videoAspect.h * scale)),
+    };
+  })();
   const statusLabel =
     camPhase === 'loading'
       ? t.camStateLoading
@@ -250,7 +275,10 @@ export const CameraView: React.FC = () => {
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#2b1f24]">
       {/* Full-Screen Camera Viewfinder (fills all space above the bottom shutter dock) */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
+      <div
+        ref={viewfinderRef}
+        className="relative flex flex-1 items-center justify-center overflow-hidden bg-black"
+      >
         {/* Top Floating Controls Bar */}
         <div className="safe-top absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 via-black/35 to-transparent px-3.5 pb-6 pt-2.5">
           <button
@@ -289,12 +317,10 @@ export const CameraView: React.FC = () => {
 
         {/* Live Video + 1:1 Aligned Quad Overlay */}
         <div
-          className={`relative max-h-full max-w-full overflow-hidden ${
-            isLive ? 'block' : 'hidden'
-          }`}
+          className={`relative shrink-0 overflow-hidden ${isLive ? 'block' : 'hidden'}`}
           style={
-            videoAspect.w && videoAspect.h
-              ? { aspectRatio: `${videoAspect.w} / ${videoAspect.h}`, width: '100%' }
+            fittedVideoBox
+              ? { width: `${fittedVideoBox.width}px`, height: `${fittedVideoBox.height}px` }
               : { width: '100%', height: '100%' }
           }
         >
@@ -307,7 +333,7 @@ export const CameraView: React.FC = () => {
                 ? { transform: `scale(${digitalZoom})`, transformOrigin: 'center center' }
                 : undefined
             }
-            className="h-full w-full object-contain transition-transform duration-150"
+            className="h-full w-full transition-transform duration-150"
           />
 
           <svg
