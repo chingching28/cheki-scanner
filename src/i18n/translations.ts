@@ -90,6 +90,10 @@ export interface TranslationDict {
   btnUndo: string;
   btnUseOriginal: string;
   btnDeskewAndEnhance: string;
+  btnAddFrame: string;
+  btnRemoveFrame: string;
+  frameLabel: (n: number) => string;
+  btnSplitAndContinue: (n: number) => string;
 
   // Enhance
   btnAdjustCorners: string;
@@ -404,6 +408,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnUndo: 'Undo',
     btnUseOriginal: '用原圖',
     btnDeskewAndEnhance: '拉直並調色 ♡',
+    btnAddFrame: '加多個框',
+    btnRemoveFrame: '刪除此框',
+    frameLabel: (n) => `第 ${n} 張`,
+    btnSplitAndContinue: (n) => `拆成 ${n} 張入已掃清單 ♡`,
 
     btnAdjustCorners: '四角調整',
     titleEnhance: '調色',
@@ -726,6 +734,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnUndo: '戻す',
     btnUseOriginal: '元画像',
     btnDeskewAndEnhance: '補正して色調整へ ♡',
+    btnAddFrame: '枠を追加',
+    btnRemoveFrame: '枠を削除',
+    frameLabel: (n) => `${n}枚目`,
+    btnSplitAndContinue: (n) => `${n} 枚に分割してリストへ ♡`,
 
     btnAdjustCorners: '四隅調整',
     titleEnhance: '色調整',
@@ -1048,6 +1060,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     btnUndo: 'Undo',
     btnUseOriginal: 'Full Frame',
     btnDeskewAndEnhance: 'Deskew & Color ♡',
+    btnAddFrame: 'Add Frame',
+    btnRemoveFrame: 'Remove',
+    frameLabel: (n) => `Card #${n}`,
+    btnSplitAndContinue: (n) => `Split into ${n} Cards ♡`,
 
     btnAdjustCorners: 'Corners',
     titleEnhance: 'Color & Enhance',
