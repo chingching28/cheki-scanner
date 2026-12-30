@@ -25,6 +25,8 @@ export interface ChekiRecord {
   location: string;
   /** Physical storage location e.g. 收藏冊 A · 第 12 頁 */
   storageLocation?: string;
+  /** Optional price paid for this Cheki */
+  price?: number;
   status?: ChekiStatus;
   tags: string[];
   memo: string;

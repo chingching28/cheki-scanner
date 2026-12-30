@@ -5,11 +5,15 @@ import { OshiQuickPicker } from '../../components/OshiQuickPicker';
 import { ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
+import { useSettingsStore } from '../../store/settingsStore';
 
 interface SaveToAlbumModalProps {
   count: number;
   onClose: () => void;
-  onConfirm: (meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>) => Promise<void>;
+  onConfirm: (
+    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
+    options?: { syncToExpense: boolean },
+  ) => Promise<void>;
 }
 
 export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
@@ -18,12 +22,15 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   onConfirm,
 }) => {
   const { t } = useT();
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const [memberName, setMemberName] = useState('');
   const [groupName, setGroupName] = useState('');
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [location, setLocation] = useState('');
   const [storageLocation, setStorageLocation] = useState('');
+  const [priceRaw, setPriceRaw] = useState('');
+  const [syncToExpense, setSyncToExpense] = useState(true);
   const [status, setStatus] = useState<ChekiStatus>('have');
   const [tagsRaw, setTagsRaw] = useState('');
   const [memo, setMemo] = useState('');
@@ -57,18 +64,26 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
         .split(/[,，、]/)
         .map((s) => s.trim())
         .filter(Boolean);
-      await onConfirm({
-        memberName,
-        groupName,
-        eventName,
-        eventDate,
-        location,
-        storageLocation,
-        status,
-        tags,
-        memo,
-        isFavorite: false,
-      });
+      const parsedPrice =
+        priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw))
+          ? Math.max(0, parseFloat(priceRaw))
+          : undefined;
+      await onConfirm(
+        {
+          memberName,
+          groupName,
+          eventName,
+          eventDate,
+          location,
+          storageLocation,
+          price: parsedPrice,
+          status,
+          tags,
+          memo,
+          isFavorite: false,
+        },
+        { syncToExpense: Boolean(syncToExpense && parsedPrice !== undefined && parsedPrice > 0) },
+      );
     } finally {
       setSaving(false);
     }
@@ -193,6 +208,44 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
                   </button>
                 ))}
               </div>
+            )}
+          </div>
+
+          {/* Price per Cheki + Auto-sync to Private Spending */}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-xs font-black text-[var(--pink-deep)]">
+                {t.fieldPrice} ({currencySymbol})
+              </label>
+              {count > 1 && priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw)) && (
+                <span className="pill butter text-[10.5px]">
+                  {t.fieldPriceTotalHint(
+                    count,
+                    `${currencySymbol} ${(Math.max(0, parseFloat(priceRaw)) * count).toLocaleString()}`,
+                  )}
+                </span>
+              )}
+            </div>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={priceRaw}
+              onChange={(e) => setPriceRaw(e.target.value)}
+              placeholder={t.fieldPricePlaceholder}
+              className="input"
+            />
+            {priceRaw.trim() !== '' && parseFloat(priceRaw) > 0 && (
+              <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--muted)]">
+                <input
+                  type="checkbox"
+                  checked={syncToExpense}
+                  onChange={(e) => setSyncToExpense(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--pink-deep)]"
+                />
+                <span>{t.fieldPriceSyncExpense}</span>
+              </label>
             )}
           </div>
 

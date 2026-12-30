@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { INSTAX_FORMATS } from '../../constants/instaxFormats';
+import { chekiDb } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
@@ -72,7 +73,8 @@ export const QueueView: React.FC = () => {
   };
 
   const handleSaveBatchToAlbum = async (
-    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>
+    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
+    options?: { syncToExpense: boolean },
   ) => {
     for (const item of items) {
       const blob = await ensureRenderedBlob(item, setItemOutput);
@@ -85,6 +87,30 @@ export const QueueView: React.FC = () => {
         blob
       );
     }
+
+    if (
+      options?.syncToExpense &&
+      typeof meta.price === 'number' &&
+      meta.price > 0 &&
+      items.length > 0
+    ) {
+      const total = Math.round(meta.price * items.length * 100) / 100;
+      await chekiDb.expenses.put({
+        id: `ex_${Date.now()}`,
+        createdAt: Date.now(),
+        date: meta.eventDate || new Date().toISOString().slice(0, 10),
+        category: 'cheki',
+        title: meta.memberName
+          ? `${meta.memberName} ${t.expenseCategories.cheki}`
+          : t.expenseCategories.cheki,
+        unitPrice: meta.price,
+        quantity: items.length,
+        totalAmount: total,
+        oshiName: meta.memberName || undefined,
+        eventTitle: meta.eventName || undefined,
+      });
+    }
+
     setShowSaveModal(false);
     clearQueue();
     setScreen('gallery');

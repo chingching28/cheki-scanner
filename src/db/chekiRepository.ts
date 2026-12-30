@@ -19,6 +19,7 @@ export interface ChekiMetaInput {
   eventName: string;
   location: string;
   storageLocation?: string;
+  price?: number;
   status?: ChekiStatus;
   tags: string[];
   memo?: string;
@@ -98,6 +99,10 @@ export const chekiRepository = {
       eventName: meta.eventName.trim(),
       location: meta.location.trim(),
       storageLocation: (meta.storageLocation ?? '').trim(),
+      price:
+        typeof meta.price === 'number' && !Number.isNaN(meta.price) && meta.price >= 0
+          ? meta.price
+          : undefined,
       status: meta.status ?? 'have',
       tags: meta.tags.map((t) => t.trim()).filter(Boolean),
       memo: (meta.memo ?? '').trim(),

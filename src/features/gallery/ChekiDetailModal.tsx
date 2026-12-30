@@ -17,6 +17,7 @@ import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { getDefaultQuad } from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
+import { useSettingsStore } from '../../store/settingsStore';
 import { detectorClient } from '../../workers/detectorClient';
 import { saveOrShareImages } from '../export/exportImage';
 
@@ -32,6 +33,8 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   onUpdated,
 }) => {
   const { t } = useT();
+  const hideAmounts = useSettingsStore((s) => s.hideAmounts);
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const backInputRef = useRef<HTMLInputElement | null>(null);
 
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
@@ -50,6 +53,9 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const [eventDate, setEventDate] = useState(record.eventDate);
   const [location, setLocation] = useState(record.location);
   const [storageLocation, setStorageLocation] = useState(record.storageLocation ?? '');
+  const [priceRaw, setPriceRaw] = useState(
+    record.price !== undefined ? String(record.price) : '',
+  );
   const [tagsRaw, setTagsRaw] = useState(record.tags.join(', '));
   const [memo, setMemo] = useState(record.memo);
 
@@ -88,6 +94,10 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       .split(/[,，、]/)
       .map((s) => s.trim())
       .filter(Boolean);
+    const parsedPrice =
+      priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw))
+        ? Math.max(0, parseFloat(priceRaw))
+        : undefined;
     await chekiRepository.updateMeta(record.id, {
       memberName: memberName.trim(),
       groupName: groupName.trim(),
@@ -95,6 +105,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       eventDate,
       location: location.trim(),
       storageLocation: storageLocation.trim(),
+      price: parsedPrice,
       status,
       tags,
       memo: memo.trim(),
@@ -296,13 +307,25 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                   className="input"
                 />
               </div>
-              <input
-                type="text"
-                value={storageLocation}
-                onChange={(e) => setStorageLocation(e.target.value)}
-                placeholder={t.fieldStorageLocPlaceholder}
-                className="input"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={storageLocation}
+                  onChange={(e) => setStorageLocation(e.target.value)}
+                  placeholder={t.fieldStorageLocPlaceholder}
+                  className="input"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  value={priceRaw}
+                  onChange={(e) => setPriceRaw(e.target.value)}
+                  placeholder={`${t.fieldPrice} (${currencySymbol})`}
+                  className="input"
+                />
+              </div>
               <div className="chips">
                 {(['have', 'want', 'dup'] as ChekiStatus[]).map((st) => (
                   <button
@@ -377,6 +400,16 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                     {location ? ` · ${location}` : ''}
                   </b>
                 </div>
+                {priceRaw.trim() !== '' && (
+                  <div className="flex justify-between py-2.5">
+                    <span className="font-bold text-[var(--muted)]">{t.fieldPrice}</span>
+                    <b className="text-right font-black text-[var(--pink-deep)]">
+                      {hideAmounts
+                        ? `${currencySymbol} ****`
+                        : `${currencySymbol} ${Number(priceRaw).toLocaleString()}`}
+                    </b>
+                  </div>
+                )}
               </div>
 
               {/* Collapsible More Details */}

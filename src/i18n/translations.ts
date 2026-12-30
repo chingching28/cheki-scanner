@@ -146,6 +146,10 @@ export interface TranslationDict {
   fieldLocationPlaceholder: string;
   fieldStorageLoc: string;
   fieldStorageLocPlaceholder: string;
+  fieldPrice: string;
+  fieldPricePlaceholder: string;
+  fieldPriceSyncExpense: string;
+  fieldPriceTotalHint: (count: number, total: string) => string;
   fieldStatus: string;
   statusHave: string;
   statusWant: string;
@@ -453,6 +457,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldLocationPlaceholder: '例如：九龍灣 / 渋谷',
     fieldStorageLoc: '實體存放位置',
     fieldStorageLocPlaceholder: '例如：收藏冊 A · 第 12 頁',
+    fieldPrice: '每張價錢',
+    fieldPricePlaceholder: '例如：100（選填，可填 0）',
+    fieldPriceSyncExpense: '同時寫入「推活記帳」',
+    fieldPriceTotalHint: (count, total) => `${count} 張共 ${total}`,
     fieldStatus: '收藏狀態',
     statusHave: '已有',
     statusWant: '想要',
@@ -771,6 +779,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldLocationPlaceholder: '例：渋谷 / 新宿',
     fieldStorageLoc: '保管場所（ファイル等）',
     fieldStorageLocPlaceholder: '例：チェキ帳 A・12ページ',
+    fieldPrice: '1枚の価格',
+    fieldPricePlaceholder: '例：1000（任意・0円可）',
+    fieldPriceSyncExpense: '推し活家計簿にも自動記録する',
+    fieldPriceTotalHint: (count, total) => `${count}枚 合計 ${total}`,
     fieldStatus: 'ステータス',
     statusHave: '所持',
     statusWant: 'ほしい',
@@ -1089,6 +1101,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldLocationPlaceholder: 'e.g. Shibuya / Kowloon',
     fieldStorageLoc: 'Physical Storage Location',
     fieldStorageLocPlaceholder: 'e.g. Binder A · Page 12',
+    fieldPrice: 'Price per Cheki',
+    fieldPricePlaceholder: 'e.g. 100 (optional, 0 ok)',
+    fieldPriceSyncExpense: 'Also log to Oshi Spending',
+    fieldPriceTotalHint: (count, total) => `${count} Chekis · Total ${total}`,
     fieldStatus: 'Status',
     statusHave: 'Have',
     statusWant: 'Want',
