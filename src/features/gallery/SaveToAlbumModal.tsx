@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
+import { OshiQuickPicker } from '../../components/OshiQuickPicker';
 import { ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
@@ -91,36 +92,21 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             <div className="bubble tail-left text-[12px]">{t.saveModalBubble}</div>
           </div>
 
-          {/* 1-Tap Oshi Profile Quick Pick */}
+          {/* 1-Tap Oshi Profile Quick Pick (grouped by Team) */}
           {oshis.length > 0 && (
             <div>
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.oshiQuickPickLabel}
               </label>
-              <div className="chips">
-                {oshis.map((oshi) => {
-                  const active = memberName === oshi.name;
-                  return (
-                    <button
-                      key={oshi.id}
-                      type="button"
-                      onClick={() => {
-                        setMemberName(oshi.name);
-                        if (oshi.groupName) setGroupName(oshi.groupName);
-                      }}
-                      className={`chip min-h-[34px] gap-1.5 px-3 py-1 text-xs ${
-                        active ? 'on' : ''
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ background: oshi.color }}
-                      />
-                      <span>{oshi.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <OshiQuickPicker
+                oshis={oshis}
+                ungroupedLabel={t.oshiUngrouped}
+                selectedName={memberName}
+                onSelect={(oshi) => {
+                  setMemberName(oshi.name);
+                  if (oshi.groupName) setGroupName(oshi.groupName);
+                }}
+              />
             </div>
           )}
 

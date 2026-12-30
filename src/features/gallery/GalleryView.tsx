@@ -86,6 +86,7 @@ export const GalleryView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
   const [statusFilter, setStatusFilter] = useState<'all' | ChekiStatus | 'fav'>('all');
+  const [selectedGroup, setSelectedGroup] = useState<string>('');
   const [selectedMember, setSelectedMember] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<ChekiListItem | null>(null);
@@ -122,13 +123,22 @@ export const GalleryView: React.FC = () => {
     return { total: records.length, want, dup, fav };
   }, [records]);
 
-  const members = useMemo(() => {
+  const groups = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of records) {
-      if (r.memberName) map.set(r.memberName, (map.get(r.memberName) ?? 0) + 1);
+      if (r.groupName) map.set(r.groupName, (map.get(r.groupName) ?? 0) + 1);
     }
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [records]);
+
+  const members = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of records) {
+      if (selectedGroup && r.groupName !== selectedGroup) continue;
+      if (r.memberName) map.set(r.memberName, (map.get(r.memberName) ?? 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [records, selectedGroup]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -141,6 +151,7 @@ export const GalleryView: React.FC = () => {
       ) {
         return false;
       }
+      if (selectedGroup && r.groupName !== selectedGroup) return false;
       if (selectedMember && r.memberName !== selectedMember) return false;
       if (q) {
         const hay = `${r.memberName} ${r.groupName} ${r.eventName} ${r.location} ${r.storageLocation ?? ''} ${r.tags.join(' ')} ${r.memo} ${r.eventDate}`.toLowerCase();
@@ -148,7 +159,7 @@ export const GalleryView: React.FC = () => {
       }
       return true;
     });
-  }, [records, statusFilter, selectedMember, searchQuery]);
+  }, [records, statusFilter, selectedGroup, selectedMember, searchQuery]);
 
   const dateMap = useMemo(() => {
     const map = new Map<string, ChekiListItem[]>();
@@ -266,9 +277,12 @@ export const GalleryView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setStatusFilter('all');
+                    setSelectedGroup('');
                     setSelectedMember('');
                   }}
-                  className={`chip ${statusFilter === 'all' && !selectedMember ? 'on' : ''}`}
+                  className={`chip ${
+                    statusFilter === 'all' && !selectedGroup && !selectedMember ? 'on' : ''
+                  }`}
                 >
                   {t.filterAll} {counts.total}
                 </button>
@@ -307,6 +321,19 @@ export const GalleryView: React.FC = () => {
                     {t.statusDup} {counts.dup}
                   </button>
                 )}
+                {groups.map(([gName, count]) => (
+                  <button
+                    key={`grp_${gName}`}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGroup((prev) => (prev === gName ? '' : gName));
+                      setSelectedMember('');
+                    }}
+                    className={`chip pink ${selectedGroup === gName ? 'on' : ''}`}
+                  >
+                    {gName} {count}
+                  </button>
+                ))}
                 {members.map(([name, count]) => (
                   <button
                     key={name}

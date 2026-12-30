@@ -217,6 +217,10 @@ export interface TranslationDict {
   oshiColorLabel: string;
   oshiDaysLabel: (days: number) => string;
   oshiQuickPickLabel: string;
+  oshiUngrouped: string;
+  oshiEditBtn: string;
+  oshiAddMemberShort: string;
+  oshiExistingGroups: string;
 
   // Private Expense & Budget Tracker (Oshi Pocket style)
   eventsTabExpense: string;
@@ -521,7 +525,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     oshiSinceLabel: '入坑日',
     oshiColorLabel: '應援色',
     oshiDaysLabel: (d) => `推咗 ${d} 日 ♡`,
-    oshiQuickPickLabel: '一撳揀推',
+    oshiQuickPickLabel: '一撳揀推（按團隊）',
+    oshiUngrouped: '個人 / 未分類',
+    oshiEditBtn: '編輯人物',
+    oshiAddMemberShort: '加成員',
+    oshiExistingGroups: '已有團隊（點選快速填入）',
 
     eventsTabExpense: '記帳',
     expenseTitle: '推活記帳',
@@ -835,7 +843,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     oshiSinceLabel: '推し始めた日',
     oshiColorLabel: '推しカラー',
     oshiDaysLabel: (d) => `推し歴 ${d} 日 ♡`,
-    oshiQuickPickLabel: '推しを選択',
+    oshiQuickPickLabel: '推しを選択（グループ別）',
+    oshiUngrouped: 'ソロ / 未分類',
+    oshiEditBtn: 'プロフィール編集',
+    oshiAddMemberShort: 'メンバー追加',
+    oshiExistingGroups: '登録済みグループ',
 
     eventsTabExpense: '家計簿',
     expenseTitle: '推し活家計簿',
@@ -1149,7 +1161,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     oshiSinceLabel: 'Stanning since',
     oshiColorLabel: 'Oshi Color',
     oshiDaysLabel: (d) => `${d} days ♡`,
-    oshiQuickPickLabel: 'Quick-pick Oshi',
+    oshiQuickPickLabel: 'Quick-pick by Group',
+    oshiUngrouped: 'Solo / Ungrouped',
+    oshiEditBtn: 'Edit Profile',
+    oshiAddMemberShort: 'Add Member',
+    oshiExistingGroups: 'Existing Groups',
 
     eventsTabExpense: 'Spending',
     expenseTitle: 'Oshi Spending',

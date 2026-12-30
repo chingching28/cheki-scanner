@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -10,14 +10,17 @@ import {
   Loader2,
   Lock,
   Palette,
+  Pencil,
   Plus,
   ShieldCheck,
   Smile,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
+import { groupOshisByTeam } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
 import { OshiProfile, chekiDb } from '../../db/chekiDb';
 import { StorageInfo, chekiRepository } from '../../db/chekiRepository';
@@ -63,13 +66,26 @@ export const MeView: React.FC = () => {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
-  // Add Oshi sheet
+  // Add / Edit Oshi sheet
   const [showAddOshi, setShowAddOshi] = useState(false);
+  const [editingOshiId, setEditingOshiId] = useState<string | null>(null);
   const [oshiName, setOshiName] = useState('');
   const [oshiGroup, setOshiGroup] = useState('');
   const [oshiColor, setOshiColor] = useState(OSHI_COLOR_PRESETS[0]);
   const [oshiBirthday, setOshiBirthday] = useState('');
   const [oshiSince, setOshiSince] = useState('');
+
+  const oshiGroups = useMemo(
+    () => groupOshisByTeam(oshis, t.oshiUngrouped),
+    [oshis, t.oshiUngrouped],
+  );
+  const existingTeamNames = useMemo(
+    () =>
+      Array.from(new Set(oshis.map((o) => o.groupName.trim()).filter(Boolean))).sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [oshis],
+  );
 
   // PIN sheet
   const [showPinSheet, setShowPinSheet] = useState(false);
@@ -92,18 +108,40 @@ export const MeView: React.FC = () => {
     void loadInfo();
   }, []);
 
-  const handleAddOshi = async (e: React.FormEvent) => {
+  const openAddOshi = (presetGroup = '') => {
+    setEditingOshiId(null);
+    setOshiName('');
+    setOshiGroup(presetGroup);
+    setOshiColor(OSHI_COLOR_PRESETS[oshis.length % OSHI_COLOR_PRESETS.length]);
+    setOshiBirthday('');
+    setOshiSince('');
+    setShowAddOshi(true);
+  };
+
+  const openEditOshi = (oshi: OshiProfile) => {
+    setEditingOshiId(oshi.id);
+    setOshiName(oshi.name);
+    setOshiGroup(oshi.groupName);
+    setOshiColor(oshi.color);
+    setOshiBirthday(oshi.birthday ?? '');
+    setOshiSince(oshi.sinceDate ?? '');
+    setShowAddOshi(true);
+  };
+
+  const handleSaveOshi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!oshiName.trim()) return;
+    const existing = editingOshiId ? oshis.find((o) => o.id === editingOshiId) : undefined;
     await chekiDb.oshis.put({
-      id: `oshi_${Date.now()}`,
-      createdAt: Date.now(),
+      id: editingOshiId ?? `oshi_${Date.now()}`,
+      createdAt: existing?.createdAt ?? Date.now(),
       name: oshiName.trim(),
       groupName: oshiGroup.trim(),
       color: oshiColor,
       birthday: oshiBirthday || undefined,
       sinceDate: oshiSince || undefined,
     });
+    setEditingOshiId(null);
     setOshiName('');
     setOshiGroup('');
     setOshiBirthday('');
@@ -202,7 +240,7 @@ export const MeView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddOshi(true)}
+                onClick={() => openAddOshi('')}
                 className="pill pink cursor-pointer border-0"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -215,55 +253,85 @@ export const MeView: React.FC = () => {
                 {t.oshiEmptyHint}
               </p>
             ) : (
-              <div className="space-y-2">
-                {oshis.map((oshi) => {
-                  const days = daysSince(oshi.sinceDate);
-                  return (
-                    <div
-                      key={oshi.id}
-                      className="flex items-center gap-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] px-3 py-2.5"
-                    >
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white text-sm font-black text-white shadow"
-                        style={{ background: oshi.color }}
-                      >
-                        {oshi.name.slice(0, 1)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <b className="truncate text-sm font-black text-[var(--ink)]">
-                            {oshi.name}
-                          </b>
-                          {oshi.groupName && (
-                            <span className="truncate text-[11px] font-bold text-[var(--muted)]">
-                              · {oshi.groupName}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--muted)]">
-                          {days !== null && (
-                            <span style={{ color: oshi.color }}>
-                              {t.oshiDaysLabel(days)}
-                            </span>
-                          )}
-                          {oshi.birthday && (
-                            <span>
-                              🎂 {oshi.birthday}
-                            </span>
-                          )}
-                        </div>
+              <div className="space-y-3">
+                {oshiGroups.map((bucket) => (
+                  <div
+                    key={bucket.groupKey || '__ungrouped'}
+                    className="space-y-2 rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--panel)] p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Users className="h-3.5 w-3.5 shrink-0 text-[var(--pink-deep)]" />
+                        <b className="truncate text-xs font-black text-[var(--ink)]">
+                          {bucket.groupLabel}
+                        </b>
+                        <span className="rounded-full bg-[var(--pink-soft)] px-1.5 py-0.5 text-[10px] font-black text-[var(--pink-deep)]">
+                          {bucket.members.length}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteOshi(oshi.id)}
-                        aria-label="Delete Oshi"
-                        className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {bucket.groupKey && (
+                        <button
+                          type="button"
+                          onClick={() => openAddOshi(bucket.groupKey)}
+                          className="flex items-center gap-0.5 rounded-full bg-[var(--panel2)] px-2 py-0.5 text-[10.5px] font-black text-[var(--pink-deep)] border border-[var(--line)] active:scale-95"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{t.oshiAddMemberShort}</span>
+                        </button>
+                      )}
                     </div>
-                  );
-                })}
+
+                    <div className="space-y-1.5">
+                      {bucket.members.map((oshi) => {
+                        const days = daysSince(oshi.sinceDate);
+                        return (
+                          <div
+                            key={oshi.id}
+                            className="flex items-center gap-2.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] px-3 py-2"
+                          >
+                            <span
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-sm font-black text-white shadow"
+                              style={{ background: oshi.color }}
+                            >
+                              {oshi.name.slice(0, 1)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <b className="block truncate text-sm font-black text-[var(--ink)]">
+                                {oshi.name}
+                              </b>
+                              {(days !== null || oshi.birthday) && (
+                                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--muted)]">
+                                  {days !== null && (
+                                    <span style={{ color: oshi.color }}>
+                                      {t.oshiDaysLabel(days)}
+                                    </span>
+                                  )}
+                                  {oshi.birthday && <span>🎂 {oshi.birthday}</span>}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openEditOshi(oshi)}
+                              aria-label={t.oshiEditBtn}
+                              className="p-1 text-[var(--muted)] hover:text-[var(--ink)]"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteOshi(oshi.id)}
+                              aria-label="Delete Oshi"
+                              className="p-1 text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>
@@ -536,13 +604,13 @@ export const MeView: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Oshi Profile Sheet */}
+      {/* Add / Edit Oshi Profile Sheet */}
       {showAddOshi && (
         <div className="sheet-backdrop">
           <div className="sheet safe-bottom">
             <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
               <h2 className="round text-[17px] font-black text-[var(--ink)]">
-                {t.oshiAddBtn}
+                {editingOshiId ? t.oshiEditBtn : t.oshiAddBtn}
               </h2>
               <button
                 type="button"
@@ -552,20 +620,47 @@ export const MeView: React.FC = () => {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <form onSubmit={handleAddOshi} className="space-y-3 p-5">
+            <form onSubmit={handleSaveOshi} className="space-y-3 p-5">
+              <div>
+                <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                  {t.fieldGroup}
+                </label>
+                <input
+                  type="text"
+                  value={oshiGroup}
+                  onChange={(e) => setOshiGroup(e.target.value)}
+                  placeholder={t.fieldGroupPlaceholder}
+                  className="input"
+                />
+                {existingTeamNames.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    <span className="block text-[10px] font-bold text-[var(--muted)]">
+                      {t.oshiExistingGroups}
+                    </span>
+                    <div className="chips">
+                      {existingTeamNames.map((team) => (
+                        <button
+                          key={team}
+                          type="button"
+                          onClick={() => setOshiGroup(team)}
+                          className={`chip min-h-[30px] px-2.5 py-0.5 text-xs ${
+                            oshiGroup === team ? 'on' : ''
+                          }`}
+                        >
+                          {team}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <input
                 type="text"
                 required
                 value={oshiName}
                 onChange={(e) => setOshiName(e.target.value)}
                 placeholder={t.oshiNamePlaceholder}
-                className="input"
-              />
-              <input
-                type="text"
-                value={oshiGroup}
-                onChange={(e) => setOshiGroup(e.target.value)}
-                placeholder={t.fieldGroupPlaceholder}
                 className="input"
               />
               <div className="grid grid-cols-2 gap-2">

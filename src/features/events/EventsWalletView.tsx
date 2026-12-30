@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
+import { OshiQuickPicker } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
 import {
   EventCategory,
@@ -954,30 +955,16 @@ export const EventsWalletView: React.FC = () => {
                 )}
               </div>
 
-              {/* 1-Tap Oshi Quick Pick */}
-              {oshis.length > 0 && (
-                <div className="chips">
-                  {oshis.map((o) => (
-                    <button
-                      key={o.id}
-                      type="button"
-                      onClick={() => {
-                        setEvOshiId(o.id);
-                        if (o.groupName) setEvGroup(o.groupName);
-                      }}
-                      className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
-                        evOshiId === o.id ? 'on' : ''
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ background: o.color }}
-                      />
-                      <span>{o.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* 1-Tap Oshi Quick Pick (grouped by Team) */}
+              <OshiQuickPicker
+                oshis={oshis}
+                ungroupedLabel={t.oshiUngrouped}
+                selectedId={evOshiId}
+                onSelect={(o) => {
+                  setEvOshiId((prev) => (prev === o.id ? '' : o.id));
+                  if (o.groupName) setEvGroup(o.groupName);
+                }}
+              />
 
               <input
                 type="text"
@@ -1054,26 +1041,12 @@ export const EventsWalletView: React.FC = () => {
                 ))}
               </div>
 
-              {oshis.length > 0 && (
-                <div className="chips">
-                  {oshis.map((o) => (
-                    <button
-                      key={o.id}
-                      type="button"
-                      onClick={() => setExOshiId((prev) => (prev === o.id ? '' : o.id))}
-                      className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
-                        exOshiId === o.id ? 'on' : ''
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ background: o.color }}
-                      />
-                      <span>{o.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              <OshiQuickPicker
+                oshis={oshis}
+                ungroupedLabel={t.oshiUngrouped}
+                selectedId={exOshiId}
+                onSelect={(o) => setExOshiId((prev) => (prev === o.id ? '' : o.id))}
+              />
 
               <input
                 type="text"
