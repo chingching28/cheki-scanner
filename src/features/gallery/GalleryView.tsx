@@ -223,9 +223,9 @@ export const GalleryView: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((r) => {
       const pend = isPendingPhoto(r);
-      // 'all' and 'by_person' only show complete (has-photo) cards; 'pending' shows pending_photo cards
+      // 'all' shows complete (has-photo) only; 'pending' shows pending only; 'by_person' shows BOTH!
+      if (viewTab === 'all' && pend) return false;
       if (viewTab === 'pending' && !pend) return false;
-      if (viewTab !== 'pending' && pend) return false;
 
       const st = r.status ?? 'have';
       if (statusFilter === 'fav' && !r.isFavorite) return false;
@@ -245,35 +245,73 @@ export const GalleryView: React.FC = () => {
     });
   }, [records, viewTab, statusFilter, selectedGroup, selectedMember, searchQuery]);
 
-  // Group complete Chekis by person (推) for the 'by_person' tab
+  // Group by person (推), then sub-group by date (同一日同一個人 group 埋), including both complete & pending
   const personSections = useMemo(() => {
     if (viewTab !== 'by_person') return [];
-    const map = new Map<
+    const personMap = new Map<
       string,
-      { name: string; groupName: string; items: ChekiListItem[]; pendingCount: number }
-    >();
-    for (const r of filteredRecords) {
-      const key = r.memberName.trim();
-      const existing = map.get(key);
-      if (existing) {
-        existing.items.push(r);
-        if (!existing.groupName && r.groupName) existing.groupName = r.groupName;
-      } else {
-        const pendingCount = key ? (counts.byMember.get(key)?.pending ?? 0) : 0;
-        map.set(key, {
-          name: key,
-          groupName: r.groupName.trim(),
-          items: [r],
-          pendingCount,
-        });
+      {
+        name: string;
+        groupName: string;
+        totalCount: number;
+        pendingCount: number;
+        byDate: Map<string, { date: string; eventName: string; items: ChekiListItem[] }>;
       }
+    >();
+
+    for (const r of filteredRecords) {
+      const pKey = r.memberName.trim();
+      const dKey = r.eventDate || '未填日期';
+      const isPend = isPendingPhoto(r);
+
+      let person = personMap.get(pKey);
+      if (!person) {
+        person = {
+          name: pKey,
+          groupName: r.groupName.trim(),
+          totalCount: 0,
+          pendingCount: 0,
+          byDate: new Map(),
+        };
+        personMap.set(pKey, person);
+      }
+      person.totalCount++;
+      if (isPend) person.pendingCount++;
+      if (!person.groupName && r.groupName) person.groupName = r.groupName.trim();
+
+      let dateBucket = person.byDate.get(dKey);
+      if (!dateBucket) {
+        dateBucket = { date: dKey, eventName: r.eventName.trim(), items: [] };
+        person.byDate.set(dKey, dateBucket);
+      }
+      if (!dateBucket.eventName && r.eventName) dateBucket.eventName = r.eventName.trim();
+      dateBucket.items.push(r);
     }
-    return Array.from(map.values()).sort((a, b) => {
-      if (!a.name && b.name) return 1;
-      if (a.name && !b.name) return -1;
-      return b.items.length - a.items.length;
-    });
-  }, [viewTab, filteredRecords, counts.byMember]);
+
+    return Array.from(personMap.values())
+      .map((p) => ({
+        name: p.name,
+        groupName: p.groupName,
+        totalCount: p.totalCount,
+        pendingCount: p.pendingCount,
+        dateGroups: Array.from(p.byDate.values())
+          .map((dg) => ({
+            ...dg,
+            // Complete photos first, then pending cards within the same day
+            items: [...dg.items].sort((a, b) => {
+              const pa = isPendingPhoto(a) ? 1 : 0;
+              const pb = isPendingPhoto(b) ? 1 : 0;
+              return pa - pb;
+            }),
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date)),
+      }))
+      .sort((a, b) => {
+        if (!a.name && b.name) return 1;
+        if (a.name && !b.name) return -1;
+        return b.totalCount - a.totalCount;
+      });
+  }, [viewTab, filteredRecords]);
 
   const getStatusLabel = (st?: ChekiStatus) =>
     st === 'want' ? t.statusWant : st === 'dup' ? t.statusDup : t.statusHave;
@@ -589,30 +627,49 @@ export const GalleryView: React.FC = () => {
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         {sec.pendingCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedMember(sec.name);
-                              setViewTab('pending');
-                            }}
-                            className="pill butter cursor-pointer border-0 text-[10px]"
-                          >
+                          <span className="pill butter text-[10px]">
                             +{sec.pendingCount} 待補
-                          </button>
+                          </span>
                         )}
-                        <span className="pill pink text-[11px]">{sec.items.length} 張</span>
+                        <span className="pill pink text-[11px]">{sec.totalCount} 張</span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
-                      {sec.items.map((item) => (
-                        <ThumbCard
-                          key={item.id}
-                          item={item}
-                          statusLabel={getStatusLabel(item.status)}
-                          onSelect={() => setSelectedRecord(item)}
-                        />
-                      ))}
+                    {/* Sub-grouped by Date (same person + same day grouped together) */}
+                    <div className="space-y-3 pt-0.5">
+                      {sec.dateGroups.map((dg) => {
+                        const dgPending = dg.items.filter((it) => isPendingPhoto(it)).length;
+                        return (
+                          <div key={dg.date} className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 border-b border-dashed border-[var(--line)] pb-1 text-[11px]">
+                              <span className="truncate font-black text-[var(--muted)]">
+                                {dg.date}
+                                {dg.eventName ? ` · ${dg.eventName}` : ''}
+                              </span>
+                              <span className="shrink-0 font-bold text-[var(--muted)]">
+                                {dg.items.length} 張
+                                {dgPending > 0 ? `（${dgPending} 待補）` : ''}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              {dg.items.map((item) => (
+                                <ThumbCard
+                                  key={item.id}
+                                  item={item}
+                                  statusLabel={getStatusLabel(item.status)}
+                                  onSelect={() => {
+                                    if (isPendingPhoto(item)) {
+                                      setSelectedPending(item);
+                                    } else {
+                                      setSelectedRecord(item);
+                                    }
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 );
