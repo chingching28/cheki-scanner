@@ -39,6 +39,10 @@ interface PersistedSettings {
   hideAmounts: boolean;
   monthlyBudget: number;
   currencySymbol: string;
+  /** Timestamp of last ZIP backup (0 = never) */
+  lastBackupAt: number;
+  /** Timestamp when user dismissed the 30-day backup reminder */
+  backupReminderDismissedAt: number;
 }
 
 function load(): PersistedSettings {
@@ -51,6 +55,8 @@ function load(): PersistedSettings {
     hideAmounts: true,
     monthlyBudget: 0,
     currencySymbol: 'HK$',
+    lastBackupAt: 0,
+    backupReminderDismissedAt: 0,
   };
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -97,6 +103,8 @@ interface SettingsState extends PersistedSettings {
   setHideAmounts: (v: boolean) => void;
   setMonthlyBudget: (v: number) => void;
   setCurrencySymbol: (sym: string) => void;
+  markBackupDone: () => void;
+  dismissBackupReminder: () => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
@@ -110,6 +118,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       hideAmounts,
       monthlyBudget,
       currencySymbol,
+      lastBackupAt,
+      backupReminderDismissedAt,
     } = get();
     save({
       autoCapture,
@@ -120,6 +130,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       hideAmounts,
       monthlyBudget,
       currencySymbol,
+      lastBackupAt,
+      backupReminderDismissedAt,
     });
   };
   return {
@@ -156,6 +168,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setCurrencySymbol: (currencySymbol) => {
       set({ currencySymbol: currencySymbol || 'HK$' });
+      persist();
+    },
+    markBackupDone: () => {
+      set({ lastBackupAt: Date.now() });
+      persist();
+    },
+    dismissBackupReminder: () => {
+      set({ backupReminderDismissedAt: Date.now() });
       persist();
     },
   };

@@ -25,29 +25,13 @@ export interface DetectMessage {
   rgba: ArrayBuffer;
 }
 
-export interface DetectMultiMessage {
-  type: 'detect-multi';
-  id: number;
-  width: number;
-  height: number;
-  rgba: ArrayBuffer;
-}
-
-export type WorkerRequest = InitMessage | DetectMessage | DetectMultiMessage;
+export type WorkerRequest = InitMessage | DetectMessage;
 
 export interface InitResponse {
   type: 'init-result';
   ready: boolean;
   engine: DetectorEngineMode;
   message?: string;
-}
-
-export interface DetectedCardResult {
-  quad: Quad;
-  confidence: number;
-  detected: boolean;
-  engine: DetectorEngineMode;
-  debug?: string;
 }
 
 export interface DetectResponse {
@@ -61,14 +45,7 @@ export interface DetectResponse {
   debug?: string;
 }
 
-export interface DetectMultiResponse {
-  type: 'detect-multi-result';
-  id: number;
-  cards: DetectedCardResult[];
-  inferenceMs: number;
-}
-
-export type WorkerResponse = InitResponse | DetectResponse | DetectMultiResponse;
+export type WorkerResponse = InitResponse | DetectResponse;
 
 let session: ort.InferenceSession | null = null;
 let engineMode: DetectorEngineMode = 'fallback';
@@ -119,16 +96,16 @@ async function handleInit(msg: InitMessage) {
       type: 'init-result',
       ready: true,
       engine: 'onnx',
-      message: `ONNX AI (${session.inputNames[0]}→${session.outputNames[0]})`,
+      message: '智能搵邊已就緒',
     });
-  } catch (err) {
+  } catch {
     session = null;
     engineMode = 'fallback';
     post({
       type: 'init-result',
       ready: true,
       engine: 'fallback',
-      message: `ONNX 降級：${err instanceof Error ? err.message : String(err)}`,
+      message: '標準搵邊已就緒',
     });
   }
 }
@@ -945,125 +922,6 @@ function findCandidateComponents(
   return { candidates: candidates.slice(0, 12), isWhiteOnWhite };
 }
 
-/**
- * 2-Stage Multi-Cheki Detector:
- * - If 0 or 1 card found -> runs full single-card DocAligner pipeline
- * - If 2+ cards found -> runs DocAligner ONNX on each cropped card region for exact corners
- */
-async function handleDetectMulti(msg: DetectMultiMessage) {
-  const t0 = performance.now();
-  const rgba = new Uint8ClampedArray(msg.rgba);
-
-  const { candidates, isWhiteOnWhite } = findCandidateComponents(rgba, msg.width, msg.height);
-
-  // Single card (or fallback) -> use full single-card detection pipeline
-  if (candidates.length <= 1) {
-    let onnxDebug = '';
-    if (engineMode === 'onnx' && session) {
-      try {
-        const output = await runOnnxWithAutoSize(rgba, msg.width, msg.height);
-        const decoded = decodeOnnxOutput(output);
-        if (decoded.detected) {
-          post({
-            type: 'detect-multi-result',
-            id: msg.id,
-            cards: [
-              {
-                quad: decoded.quad,
-                confidence: decoded.confidence,
-                detected: true,
-                engine: 'onnx',
-                debug: decoded.debug,
-              },
-            ],
-            inferenceMs: Math.round(performance.now() - t0),
-          });
-          return;
-        }
-        onnxDebug = `onnx-miss(${decoded.debug}) → `;
-      } catch (err) {
-        onnxDebug = `onnx-err(${err instanceof Error ? err.message.slice(0, 30) : 'err'}) → `;
-      }
-    }
-
-    const single = detectChekiBorder(rgba, msg.width, msg.height);
-    post({
-      type: 'detect-multi-result',
-      id: msg.id,
-      cards: [
-        {
-          quad: single.quad,
-          confidence: single.confidence,
-          detected: single.detected,
-          engine: 'fallback',
-          debug: `${onnxDebug}${single.debug}`,
-        },
-      ],
-      inferenceMs: Math.round(performance.now() - t0),
-    });
-    return;
-  }
-
-  // Multi-card (2+ Chekis in one photo): Stage 2 per-card ONNX refinement
-  const cards: DetectedCardResult[] = [];
-  for (let idx = 0; idx < candidates.length; idx++) {
-    const c = candidates[idx];
-
-    if (!isWhiteOnWhite && engineMode === 'onnx' && session) {
-      // Pad candidate bounding box by 18% for clean DocAligner context
-      const bw = c.maxX - c.minX;
-      const bh = c.maxY - c.minY;
-      const padX = bw * 0.18;
-      const padY = bh * 0.18;
-
-      const x0 = Math.max(0, Math.floor((c.minX - padX) * msg.width));
-      const y0 = Math.max(0, Math.floor((c.minY - padY) * msg.height));
-      const x1 = Math.min(msg.width, Math.ceil((c.maxX + padX) * msg.width));
-      const y1 = Math.min(msg.height, Math.ceil((c.maxY + padY) * msg.height));
-      const cw = Math.max(16, x1 - x0);
-      const ch = Math.max(16, y1 - y0);
-
-      try {
-        const subRgba = cropRGBA(rgba, msg.width, msg.height, x0, y0, cw, ch);
-        const output = await runOnnxWithAutoSize(subRgba, cw, ch);
-        const decoded = decodeOnnxOutput(output);
-        if (decoded.detected) {
-          const mappedQuad = decoded.quad.map((pt) => ({
-            x: Math.max(0.005, Math.min(0.995, (x0 + pt.x * cw) / msg.width)),
-            y: Math.max(0.005, Math.min(0.995, (y0 + pt.y * ch) / msg.height)),
-          })) as Quad;
-
-          cards.push({
-            quad: orderQuadCorners(mappedQuad),
-            confidence: decoded.confidence,
-            detected: true,
-            engine: 'onnx',
-            debug: `multi#${idx + 1}/${candidates.length} ${decoded.debug}`,
-          });
-          continue;
-        }
-      } catch {
-        // Fall through to component quad
-      }
-    }
-
-    cards.push({
-      quad: c.quad,
-      confidence: 0.78,
-      detected: true,
-      engine: 'fallback',
-      debug: `multi#${idx + 1}/${candidates.length} ${isWhiteOnWhite ? 'wow-expand' : 'border'}`,
-    });
-  }
-
-  post({
-    type: 'detect-multi-result',
-    id: msg.id,
-    cards,
-    inferenceMs: Math.round(performance.now() - t0),
-  });
-}
-
 function post(msg: WorkerResponse) {
   self.postMessage(msg);
 }
@@ -1074,7 +932,5 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     void handleInit(msg);
   } else if (msg.type === 'detect') {
     void handleDetect(msg);
-  } else if (msg.type === 'detect-multi') {
-    void handleDetectMulti(msg);
   }
 };

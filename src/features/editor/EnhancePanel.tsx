@@ -9,6 +9,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
+import { chekiRepository } from '../../db/chekiRepository';
 import {
   DEFAULT_ENHANCE_PARAMS,
   EnhanceParams,
@@ -52,6 +53,9 @@ export const EnhancePanel: React.FC = () => {
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
+  const fillPendingId = useScanStore((s) => s.fillPendingId);
+  const setFillPendingId = useScanStore((s) => s.setFillPendingId);
+  const removeItem = useScanStore((s) => s.removeItem);
   const updateActiveFormat = useScanStore((s) => s.updateActiveFormat);
   const updateActiveCropMode = useScanStore((s) => s.updateActiveCropMode);
   const updateActiveEnhance = useScanStore((s) => s.updateActiveEnhance);
@@ -117,7 +121,17 @@ export const EnhancePanel: React.FC = () => {
   const handleSaveToQueue = async () => {
     setSaving(true);
     try {
-      await renderFinalBlob();
+      const blob = await renderFinalBlob();
+      if (fillPendingId && blob) {
+        await chekiRepository.fillPendingPhoto(fillPendingId, blob, {
+          formatId: item.formatId,
+          cropMode: item.cropMode,
+        });
+        setFillPendingId(null);
+        removeItem(item.id);
+        setScreen('gallery');
+        return;
+      }
       setScreen('queue');
     } finally {
       setSaving(false);

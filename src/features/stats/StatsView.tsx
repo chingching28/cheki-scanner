@@ -1,42 +1,124 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Calendar,
   ChevronRight,
+  Hash,
   Loader2,
   Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Ticket,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
+import {
+  EventRecord,
+  ExpenseRecord,
+  OshiProfile,
+  TicketRecord,
+  chekiDb,
+} from '../../db/chekiDb';
 import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { saveOrShareImages } from '../export/exportImage';
+import { QuickCountModal } from '../gallery/QuickCountModal';
+import { isPendingPhoto } from './collectionMetrics';
 import { generateChekiWallpaper, generateStatsShareCard } from './shareCardGenerator';
-import { MemberStat, StatsPeriod, computeStats } from './statsEngine';
+import { MemberStat, StatsPeriod, computeStats, matchesPeriod } from './statsEngine';
 
 export const StatsView: React.FC = () => {
   const { t } = useT();
   const setScreen = useScanStore((s) => s.setScreen);
+  const hideAmounts = useSettingsStore((s) => s.hideAmounts);
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
 
   const [records, setRecords] = useState<ChekiListItem[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [period, setPeriod] = useState<StatsPeriod>('all');
-  const [hashtags, setHashtags] = useState('#推藏 #ChekiScan');
+  const [hashtags, setHashtags] = useState('#推藏 #拍立得');
   const [selectedMember, setSelectedMember] = useState<MemberStat | null>(null);
   const [generating, setGenerating] = useState<'card' | 'wallpaper' | null>(null);
+  const [showQuickCount, setShowQuickCount] = useState(false);
+
+  const refresh = async () => {
+    setLoading(true);
+    try {
+      const [chekiList, evList, exList, tkList, oshiList] = await Promise.all([
+        chekiRepository.listAll(),
+        chekiDb.events.orderBy('date').reverse().toArray(),
+        chekiDb.expenses.orderBy('date').reverse().toArray(),
+        chekiDb.tickets.toArray(),
+        chekiDb.oshis.orderBy('createdAt').toArray(),
+      ]);
+      setRecords(chekiList);
+      setEvents(evList);
+      setExpenses(exList);
+      setTickets(tkList);
+      setOshis(oshiList);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    void chekiRepository.listAll().then((list) => {
-      setRecords(list);
-      setLoading(false);
-    });
+    void refresh();
   }, []);
 
-  const summary = useMemo(() => computeStats(records, period), [records, period]);
+  const summary = useMemo(
+    () => computeStats(records, period, events),
+    [records, period, events],
+  );
+
+  const periodEvents = useMemo(
+    () => events.filter((ev) => matchesPeriod(ev.date, period)),
+    [events, period],
+  );
+  const periodExpenseTotal = useMemo(() => {
+    const manual = expenses
+      .filter((ex) => matchesPeriod(ex.date, period))
+      .reduce((s, ex) => s + ex.totalAmount, 0);
+    const coveredBatches = new Set(
+      expenses.map((ex) => ex.countBatchId).filter(Boolean),
+    );
+    const chekiOnly = records
+      .filter(
+        (c) =>
+          matchesPeriod(c.eventDate, period) &&
+          typeof c.price === 'number' &&
+          c.price > 0 &&
+          (!c.countBatchId || !coveredBatches.has(c.countBatchId)),
+      )
+      .reduce((s, c) => s + (c.price ?? 0), 0);
+    return manual + chekiOnly;
+  }, [expenses, records, period]);
+
+  const totalTicketBalance = useMemo(
+    () => tickets.reduce((s, tk) => s + tk.balance, 0),
+    [tickets],
+  );
+
+  const hasAnyData =
+    records.length > 0 ||
+    events.length > 0 ||
+    expenses.length > 0 ||
+    tickets.length > 0 ||
+    oshis.length > 0;
+
+  const completePhotoRecords = useMemo(
+    () => records.filter((r) => !isPendingPhoto(r)),
+    [records],
+  );
 
   const periodLabel =
     period === 'all' ? t.periodAll : period === 'year' ? t.periodYear : t.periodMonth;
@@ -65,13 +147,15 @@ export const StatsView: React.FC = () => {
   const handleGenerateWallpaper = async (member?: MemberStat) => {
     setGenerating('wallpaper');
     try {
-      const sourceList = member
-        ? member.chekis
-        : records.filter((r) => r.isFavorite).length >= 3
-          ? records.filter((r) => r.isFavorite)
-          : records;
+      // Only use complete (has-photo) records for wallpaper (Spec 1.6)
+      const base = member
+        ? member.chekis.filter((r) => !isPendingPhoto(r))
+        : completePhotoRecords;
+      const favs = base.filter((r) => r.isFavorite);
+      const sourceList = favs.length >= 3 ? favs : base;
       const ids = sourceList.slice(0, 9).map((r) => r.id);
-      const subtitle = member ? `${member.name} · ${member.count} Chekis` : '推藏 OshiVault';
+      if (ids.length === 0) return;
+      const subtitle = member ? `${member.name} · ${member.count} 張拍立得` : '推藏 OshiVault';
       const blob = await generateChekiWallpaper(ids, subtitle);
       await saveOrShareImages([
         { blob, formatId: 'wallpaper', createdAt: Date.now() },
@@ -100,19 +184,29 @@ export const StatsView: React.FC = () => {
             <div className="flex justify-center py-16">
               <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
             </div>
-          ) : records.length === 0 ? (
+          ) : !hasAnyData ? (
             <div className="card flex flex-col items-center border-dashed py-8 text-center">
               <Mascot pose="hearts" size={92} />
               <p className="mt-3 max-w-xs text-xs font-semibold leading-relaxed text-[var(--muted)]">
-                {t.statsEmptyHint}
+                入咗推、活動、記帳、或者掃描／先記數拍立得之後，呢度就會自動整理你嘅推活回憶 ♡
               </p>
-              <button
-                type="button"
-                onClick={() => setScreen('scan')}
-                className="btn sm mt-4 max-w-[200px]"
-              >
-                {t.navScan}
-              </button>
+              <div className="mt-4 flex w-full max-w-[240px] flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScreen('scan')}
+                  className="btn sm"
+                >
+                  開始掃描拍立得
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCount(true)}
+                  className="btn ghost sm"
+                >
+                  <Hash className="h-4 w-4" />
+                  <span>先記數，之後補相</span>
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -126,21 +220,28 @@ export const StatsView: React.FC = () => {
                 <span className="text-[11px] font-black tracking-wider opacity-90">
                   ✦ {t.memoriesHeroLabel} · {periodLabel}
                 </span>
-                <h2 className="round mt-1.5 text-[21px] font-black leading-snug">
-                  {t.memoriesHeroSummary(summary.totalChekis, summary.activeDays)}
+                <h2 className="round mt-1.5 text-[20px] font-black leading-snug">
+                  共 {summary.totalChekis} 張拍立得 · 參加咗 {summary.uniqueEvents} 場活動 ♡
                 </h2>
+                {summary.pendingChekis > 0 && (
+                  <p className="mt-1 text-xs font-bold text-white/90">
+                    仲有 {summary.pendingChekis} 張待補相，補齊會加入相片回憶 ♡
+                  </p>
+                )}
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">{summary.totalChekis}</b>
-                    <span className="text-[10.5px] font-black">{t.kpiTotal}</span>
+                    <span className="text-[10.5px] font-black">拍立得總數</span>
                   </div>
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">{summary.uniqueEvents}</b>
-                    <span className="text-[10.5px] font-black">{t.kpiEvents}</span>
+                    <span className="text-[10.5px] font-black">見面 / 活動</span>
                   </div>
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
-                    <b className="round block text-[19px] font-black">{summary.favoritesCount}</b>
-                    <span className="text-[10.5px] font-black">{t.filterFavorites}</span>
+                    <b className="round block text-[19px] font-black">
+                      {oshis.length || summary.uniqueMembers}
+                    </b>
+                    <span className="text-[10.5px] font-black">推</span>
                   </div>
                 </div>
               </div>
@@ -159,25 +260,55 @@ export const StatsView: React.FC = () => {
                 ))}
               </div>
 
-              {/* 4-Card Pastel KPI Strip */}
-              <div className="grid grid-cols-4 gap-2">
+              {/* Activity & Spending Summary (works even with 0 photos! Spec 2.3) */}
+              <div className="grid grid-cols-3 gap-2">
                 <div className="stat text-center">
-                  <b>{summary.totalChekis}</b>
-                  <span>{t.kpiTotal}</span>
+                  <b className="text-[16px]">{summary.activeDays}</b>
+                  <span className="inline-flex items-center justify-center gap-0.5">
+                    <Calendar className="h-3 w-3" /> 見面日數
+                  </span>
                 </div>
                 <div className="stat butter text-center">
-                  <b>{summary.uniqueMembers}</b>
-                  <span>{t.kpiMembers}</span>
-                </div>
-                <div className="stat peach text-center">
-                  <b>{summary.uniqueEvents}</b>
-                  <span>{t.kpiEvents}</span>
+                  <b className="text-[15px]">
+                    {hideAmounts
+                      ? `${currencySymbol} ****`
+                      : `${currencySymbol}${periodExpenseTotal.toLocaleString()}`}
+                  </b>
+                  <span className="inline-flex items-center justify-center gap-0.5">
+                    <Wallet className="h-3 w-3" /> 推活支出
+                  </span>
                 </div>
                 <div className="stat mint text-center">
-                  <b>{summary.activeDays}</b>
-                  <span>{t.kpiDays}</span>
+                  <b className="text-[16px]">{totalTicketBalance}</b>
+                  <span className="inline-flex items-center justify-center gap-0.5">
+                    <Ticket className="h-3 w-3" /> 剩餘券數
+                  </span>
                 </div>
               </div>
+
+              {/* Recent Events Recap (visible even with 0 photos!) */}
+              {periodEvents.length > 0 && (
+                <section className="card-white space-y-2">
+                  <p className="field-label mt-0">活動回顧（共 {periodEvents.length} 場）</p>
+                  {periodEvents.slice(0, 5).map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex items-center justify-between border-b border-dashed border-[var(--line)] pb-2 last:border-b-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <b className="block truncate text-xs font-black text-[var(--ink)]">
+                          {ev.groupName ? `${ev.groupName} · ` : ''}
+                          {ev.title}
+                        </b>
+                        <span className="text-[11px] font-semibold text-[var(--muted)]">
+                          {ev.date}
+                          {ev.venue ? ` · ${ev.venue}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
 
               {/* Monthly Trend Bar Chart */}
               {summary.monthly.length > 0 && (
@@ -206,48 +337,57 @@ export const StatsView: React.FC = () => {
                 </section>
               )}
 
-              {/* Member Leaderboard */}
-              <section className="space-y-2">
-                <p className="field-label mb-1">{t.sectionMemberRank}</p>
-                {summary.members.map((m, idx) => (
-                  <button
-                    key={m.name}
-                    type="button"
-                    onClick={() => setSelectedMember(m)}
-                    className="card-white flex w-full items-center gap-3 text-left active:scale-[0.99] transition"
-                  >
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black shadow ${
-                        idx === 0
-                          ? 'bg-[var(--pink)] text-white'
-                          : idx === 1
-                            ? 'bg-[#f08a5c] text-white'
-                            : 'bg-[var(--panel2)] text-[var(--muted)]'
-                      }`}
+              {/* Member Leaderboard (includes pending_photo count + badge) */}
+              {summary.members.length > 0 && (
+                <section className="space-y-2">
+                  <p className="field-label mb-1">{t.sectionMemberRank}</p>
+                  {summary.members.map((m, idx) => (
+                    <button
+                      key={m.name}
+                      type="button"
+                      onClick={() => setSelectedMember(m)}
+                      className="card-white flex w-full items-center gap-3 text-left active:scale-[0.99] transition"
                     >
-                      {idx + 1}
-                    </span>
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black shadow ${
+                          idx === 0
+                            ? 'bg-[var(--pink)] text-white'
+                            : idx === 1
+                              ? 'bg-[#f08a5c] text-white'
+                              : 'bg-[var(--panel2)] text-[var(--muted)]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="truncate text-[14.5px] font-black text-[var(--ink)]">
-                          {m.name}
-                        </span>
-                        <span className="ml-2 text-sm font-black text-[var(--pink-deep)]">
-                          {m.count}
-                        </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[14.5px] font-black text-[var(--ink)]">
+                            {m.name}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {m.pendingCount > 0 && (
+                              <span className="pill butter text-[10px]">
+                                +{m.pendingCount} 待補
+                              </span>
+                            )}
+                            <span className="text-sm font-black text-[var(--pink-deep)]">
+                              {m.count}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="progress mt-1.5">
+                          <i style={{ width: `${Math.max(8, m.sharePct)}%` }} />
+                        </div>
                       </div>
-                      <div className="progress mt-1.5">
-                        <i style={{ width: `${Math.max(8, m.sharePct)}%` }} />
-                      </div>
-                    </div>
 
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" />
-                  </button>
-                ))}
-              </section>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+                    </button>
+                  ))}
+                </section>
+              )}
 
-              {/* Share & Wallpaper Studio */}
+              {/* Share & Wallpaper Studio (clearly states when photos are required) */}
               <section className="card-white space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="round text-[16px] font-black text-[var(--ink)]">
@@ -256,56 +396,75 @@ export const StatsView: React.FC = () => {
                   <Sparkles className="h-4 w-4 text-[var(--pink-deep)]" />
                 </div>
 
-                <div className="note-box mint flex items-center gap-2 text-[12px]">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>{t.privacyAutoMasked}</span>
-                </div>
+                {completePhotoRecords.length === 0 ? (
+                  <div className="note-box butter text-xs font-bold">
+                    呢部分需要拍立得相先可以生成桌布同相片分享圖。
+                    {summary.pendingChekis > 0
+                      ? ` 仲有 ${summary.pendingChekis} 張待補相，補齊會自動加入回憶 ♡`
+                      : ''}
+                  </div>
+                ) : (
+                  <>
+                    <div className="note-box mint flex items-center gap-2 text-[12px]">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      <span>{t.privacyAutoMasked}</span>
+                    </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-                    {t.fieldHashtags}
-                  </label>
-                  <input
-                    type="text"
-                    value={hashtags}
-                    onChange={(e) => setHashtags(e.target.value)}
-                    className="input"
-                  />
-                </div>
-
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    disabled={generating !== null || summary.totalChekis === 0}
-                    onClick={handleGenerateShareCard}
-                    className="btn sm"
-                  >
-                    {generating === 'card' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Share2 className="h-4 w-4" />
+                    {summary.pendingChekis > 0 && (
+                      <p className="text-xs font-bold text-[var(--muted)]">
+                        仲有 {summary.pendingChekis} 張待補相，補齊會加入相片回憶 ♡
+                      </p>
                     )}
-                    <span>
-                      {generating === 'card' ? t.generatingImage : t.btnGenShareCard}
-                    </span>
-                  </button>
 
-                  <button
-                    type="button"
-                    disabled={generating !== null || records.length === 0}
-                    onClick={() => void handleGenerateWallpaper()}
-                    className="btn peach sm"
-                  >
-                    {generating === 'wallpaper' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Smartphone className="h-4 w-4" />
-                    )}
-                    <span>
-                      {generating === 'wallpaper' ? t.generatingImage : t.btnGenWallpaper}
-                    </span>
-                  </button>
-                </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                        {t.fieldHashtags}
+                      </label>
+                      <input
+                        type="text"
+                        value={hashtags}
+                        onChange={(e) => setHashtags(e.target.value)}
+                        className="input"
+                      />
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        disabled={generating !== null || summary.totalChekis === 0}
+                        onClick={handleGenerateShareCard}
+                        className="btn sm"
+                      >
+                        {generating === 'card' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Share2 className="h-4 w-4" />
+                        )}
+                        <span>
+                          {generating === 'card' ? t.generatingImage : t.btnGenShareCard}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={generating !== null || completePhotoRecords.length === 0}
+                        onClick={() => void handleGenerateWallpaper()}
+                        className="btn peach sm"
+                      >
+                        {generating === 'wallpaper' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Smartphone className="h-4 w-4" />
+                        )}
+                        <span>
+                          {generating === 'wallpaper'
+                            ? t.generatingImage
+                            : t.btnGenWallpaper}
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </section>
             </>
           )}
@@ -313,6 +472,16 @@ export const StatsView: React.FC = () => {
       </div>
 
       <TabBar active="memories" />
+
+      {showQuickCount && (
+        <QuickCountModal
+          onClose={() => setShowQuickCount(false)}
+          onCreated={() => {
+            setShowQuickCount(false);
+            void refresh();
+          }}
+        />
+      )}
 
       {/* Member Timeline & Milestones Sheet */}
       {selectedMember && (
@@ -368,21 +537,27 @@ export const StatsView: React.FC = () => {
                 ))}
               </div>
 
-              <button
-                type="button"
-                disabled={generating !== null}
-                onClick={() => void handleGenerateWallpaper(selectedMember)}
-                className="btn peach sm"
-              >
-                {generating === 'wallpaper' ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Smartphone className="h-4 w-4" />
-                )}
-                <span>
-                  {generating === 'wallpaper' ? t.generatingImage : t.btnGenWallpaper}
-                </span>
-              </button>
+              {selectedMember.chekis.some((c) => !isPendingPhoto(c)) ? (
+                <button
+                  type="button"
+                  disabled={generating !== null}
+                  onClick={() => void handleGenerateWallpaper(selectedMember)}
+                  className="btn peach sm"
+                >
+                  {generating === 'wallpaper' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Smartphone className="h-4 w-4" />
+                  )}
+                  <span>
+                    {generating === 'wallpaper' ? t.generatingImage : t.btnGenWallpaper}
+                  </span>
+                </button>
+              ) : (
+                <p className="text-center text-xs font-bold text-[var(--muted)]">
+                  呢部分需要拍立得相先可以生成桌布 ♡
+                </p>
+              )}
             </div>
           </div>
         </div>

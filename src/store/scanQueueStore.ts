@@ -43,8 +43,14 @@ interface ScanStoreState {
 
   items: ScannedItem[];
   activeItemId: string | null;
+  /** When set, scanning/adding a photo fills this exact pending_photo record instead of creating a new one */
+  fillPendingId: string | null;
+  /** Optional target YYYY-MM when jumping from Gallery -> Events Calendar */
+  calendarJumpMonth: { year: number; month: number } | null;
 
   setScreen: (screen: AppScreen) => void;
+  setFillPendingId: (id: string | null) => void;
+  setCalendarJumpMonth: (m: { year: number; month: number } | null) => void;
   setEngineStatus: (ready: boolean, mode: DetectorEngineMode, message: string) => void;
   setOfflineReady: (ready: boolean) => void;
   hydrateQueue: () => Promise<void>;
@@ -90,8 +96,12 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
 
   items: [],
   activeItemId: null,
+  fillPendingId: null,
+  calendarJumpMonth: null,
 
   setScreen: (screen) => set({ screen }),
+  setFillPendingId: (fillPendingId) => set({ fillPendingId }),
+  setCalendarJumpMonth: (calendarJumpMonth) => set({ calendarJumpMonth }),
   setEngineStatus: (engineReady, engineMode, engineMessage) =>
     set({ engineReady, engineMode, engineMessage }),
   setOfflineReady: (offlineReady) => set({ offlineReady }),

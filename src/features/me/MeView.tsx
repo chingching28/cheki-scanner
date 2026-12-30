@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  FileJson,
+  FileSpreadsheet,
   Globe,
   HardDrive,
   Heart,
@@ -23,7 +25,7 @@ import { Mascot } from '../../components/Mascot';
 import { groupOshisByTeam } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
 import { OshiProfile, chekiDb } from '../../db/chekiDb';
-import { StorageInfo, chekiRepository } from '../../db/chekiRepository';
+import { RestoreMode, StorageInfo, chekiRepository } from '../../db/chekiRepository';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
@@ -55,6 +57,10 @@ export const MeView: React.FC = () => {
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
   const pinCode = useSettingsStore((s) => s.pinCode);
   const setPinCode = useSettingsStore((s) => s.setPinCode);
+  const lastBackupAt = useSettingsStore((s) => s.lastBackupAt);
+  const backupReminderDismissedAt = useSettingsStore((s) => s.backupReminderDismissedAt);
+  const markBackupDone = useSettingsStore((s) => s.markBackupDone);
+  const dismissBackupReminder = useSettingsStore((s) => s.dismissBackupReminder);
   const clearQueue = useScanStore((s) => s.clearQueue);
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
@@ -62,6 +68,7 @@ export const MeView: React.FC = () => {
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
@@ -171,27 +178,68 @@ export const MeView: React.FC = () => {
       const blob = await chekiRepository.exportBackupZip();
       const dateStr = new Date().toISOString().slice(0, 10);
       triggerDownload(blob, `oshivault_backup_${dateStr}.zip`);
+      markBackupDone();
     } finally {
       setBackupBusy(false);
     }
   };
 
-  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExportJson = async () => {
+    setBackupBusy(true);
+    try {
+      const blob = await chekiRepository.exportJson();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerDownload(blob, `oshivault_data_${dateStr}.json`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setBackupBusy(true);
+    try {
+      const blob = await chekiRepository.exportCsv();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerDownload(blob, `oshivault_chekis_${dateStr}.csv`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPendingRestoreFile(file);
+    e.target.value = '';
+  };
+
+  const handleConfirmRestore = async (mode: RestoreMode) => {
+    if (!pendingRestoreFile) return;
     setBackupBusy(true);
     setBackupMsg(null);
     try {
-      const count = await chekiRepository.importBackupZip(file);
-      setBackupMsg(t.backupImported(count));
+      const res = await chekiRepository.importBackupZip(pendingRestoreFile, mode);
+      setBackupMsg(
+        res.pending > 0
+          ? `成功還原 ${res.total} 張拍立得（含 ${res.pending} 張待補相）♡`
+          : t.backupImported(res.total),
+      );
+      setPendingRestoreFile(null);
       await loadInfo();
     } catch (err) {
       setBackupMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBackupBusy(false);
-      e.target.value = '';
     }
   };
+
+  // Spec 2.5: Backup reminder only shows when user has data AND >30 days since last backup & not dismissed within 30 days
+  const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+  const nowTs = Date.now();
+  const showBackupReminder =
+    (totalCount > 0 || oshis.length > 0) &&
+    (lastBackupAt === 0 || nowTs - lastBackupAt > THIRTY_DAYS) &&
+    (backupReminderDismissedAt === 0 || nowTs - backupReminderDismissedAt > THIRTY_DAYS);
 
   const handleClearStorage = async () => {
     setBackupBusy(true);
@@ -227,7 +275,19 @@ export const MeView: React.FC = () => {
             <Mascot pose="proud" size={68} />
           </div>
 
-          <div className="bubble">{t.meBubble}</div>
+          {showBackupReminder && (
+            <div className="bubble flex items-center justify-between gap-2">
+              <span>{t.meBubble}</span>
+              <button
+                type="button"
+                onClick={dismissBackupReminder}
+                aria-label="關閉提醒"
+                className="shrink-0 text-[var(--muted)] hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
           {/* My Oshi Profiles Card (Oshi Pocket style) */}
           <section className="card-white space-y-3">
@@ -351,6 +411,9 @@ export const MeView: React.FC = () => {
                 <p className="round text-[18px] font-black text-[var(--ink)]">
                   {t.storageUsed((storageInfo.usedBytes / (1024 * 1024)).toFixed(1))}
                 </p>
+                <p className="text-[11px] font-semibold text-[var(--muted)]">
+                  （包括拍立得相片、資料庫同離線 App 快取；0 件收藏時仍會包含離線掃描引擎快取）
+                </p>
                 <div className="flex items-center gap-1.5">
                   <ShieldCheck
                     className={`h-4 w-4 ${
@@ -397,6 +460,27 @@ export const MeView: React.FC = () => {
               </button>
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={backupBusy || totalCount === 0}
+                onClick={() => void handleExportCsv()}
+                className="chip min-h-[36px] justify-center text-xs disabled:opacity-40"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <span>匯出 CSV</span>
+              </button>
+              <button
+                type="button"
+                disabled={backupBusy || (totalCount === 0 && oshis.length === 0)}
+                onClick={() => void handleExportJson()}
+                className="chip min-h-[36px] justify-center text-xs disabled:opacity-40"
+              >
+                <FileJson className="h-3.5 w-3.5" />
+                <span>匯出 JSON</span>
+              </button>
+            </div>
+
             <button
               type="button"
               disabled={backupBusy}
@@ -415,7 +499,7 @@ export const MeView: React.FC = () => {
               ref={importInputRef}
               type="file"
               accept=".zip,application/zip"
-              onChange={handleImportBackup}
+              onChange={handleImportFilePicked}
               className="hidden"
             />
           </section>
@@ -710,7 +794,7 @@ export const MeView: React.FC = () => {
                 </div>
               </div>
               <button type="submit" className="btn sm">
-                {t.btnSaveChanges}
+                {editingOshiId ? t.btnSaveChanges : '新增'}
               </button>
             </form>
           </div>
@@ -751,7 +835,7 @@ export const MeView: React.FC = () => {
                 disabled={pinDraft.length !== 4}
                 className="btn sm disabled:opacity-50"
               >
-                {t.btnSaveChanges}
+                儲存設定
               </button>
               {pinCode.length === 4 && (
                 <button
@@ -766,6 +850,48 @@ export const MeView: React.FC = () => {
                 </button>
               )}
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Restore Backup Mode Sheet (Merge vs Overwrite — never silent overwrite! Spec 1.8) */}
+      {pendingRestoreFile && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                選擇還原方式
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPendingRestoreFile(null)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5">
+              <p className="text-xs font-semibold text-[var(--muted)]">
+                檔案：{pendingRestoreFile.name}。請選擇要「合併」定「覆蓋」本機現有資料：
+              </p>
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => void handleConfirmRestore('merge')}
+                className="btn sm"
+              >
+                {backupBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>合併還原（保留現有資料）</span>
+              </button>
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => void handleConfirmRestore('overwrite')}
+                className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border-2 border-[#b92d52] bg-[#e2446d] px-4 text-sm font-black text-white shadow-[0_3px_0_#b92d52] active:translate-y-0.5 disabled:opacity-50"
+              >
+                <span>覆蓋還原（清空本機再還原）</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

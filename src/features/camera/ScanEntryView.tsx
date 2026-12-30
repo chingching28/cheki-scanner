@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Camera, ChevronRight, ImagePlus, Images, Loader2 } from 'lucide-react';
+import { Camera, ChevronRight, Hash, ImagePlus, Images, Loader2 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { QuickCountModal } from '../gallery/QuickCountModal';
 import { BatchProgress, processBatchFiles } from '../import/batchImport';
 
 export const ScanEntryView: React.FC = () => {
@@ -14,6 +15,7 @@ export const ScanEntryView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
+  const [showQuickCount, setShowQuickCount] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -63,7 +65,7 @@ export const ScanEntryView: React.FC = () => {
             <ChevronRight className="h-5 w-5 shrink-0 text-[var(--pink-deep)]" />
           </button>
 
-          {/* Option 2: Batch Album Import */}
+          {/* Option 2: Add Photos from Album */}
           <button
             type="button"
             disabled={importing}
@@ -84,7 +86,27 @@ export const ScanEntryView: React.FC = () => {
             <ChevronRight className="h-5 w-5 shrink-0 text-[var(--peach)]" />
           </button>
 
-          {/* Scanned Queue Shortcut (if items exist) */}
+          {/* Option 3: Quick Count ("先記數") */}
+          <button
+            type="button"
+            onClick={() => setShowQuickCount(true)}
+            className="flex w-full items-center gap-3.5 rounded-[24px] border-[2.5px] border-white bg-[var(--butter-soft)] p-4 text-left shadow-[0_5px_0_rgba(241,221,214,0.95)] active:translate-y-0.5 transition"
+          >
+            <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-[3px] border-white bg-[#e5a00d] text-white shadow-md">
+              <Hash className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <b className="block text-[16px] font-black text-[var(--ink)]">
+                先記數
+              </b>
+              <span className="mt-0.5 block text-[12.5px] font-semibold leading-snug text-[var(--muted)]">
+                先入數量，之後補相
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-[#b57a06]" />
+          </button>
+
+          {/* Scanned List Shortcut (if items exist) */}
           {queueCount > 0 && (
             <button
               type="button"
@@ -106,7 +128,7 @@ export const ScanEntryView: React.FC = () => {
             </button>
           )}
 
-          {/* Album Import Rules upfront (before opening picker) */}
+          {/* Album Rules upfront (no duplicate privacy claim) */}
           <div className="note-box sky">
             <b className="block text-[13.5px] font-black text-[var(--ink)]">
               {t.scanRulesTitle}
@@ -118,9 +140,8 @@ export const ScanEntryView: React.FC = () => {
             </ul>
           </div>
 
-          <div className="note-box peach text-[12.5px]">
-            {t.scanPrivacyNote}
-          </div>
+          {/* Single privacy/offline note per page (Spec 2.4) */}
+          <div className="note-box peach text-[12.5px]">{t.scanPrivacyNote}</div>
         </div>
       </div>
 
@@ -133,6 +154,16 @@ export const ScanEntryView: React.FC = () => {
         className="hidden"
       />
 
+      {showQuickCount && (
+        <QuickCountModal
+          onClose={() => setShowQuickCount(false)}
+          onCreated={() => {
+            setShowQuickCount(false);
+            setScreen('gallery');
+          }}
+        />
+      )}
+
       {importing && batchProgress && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/90 px-6 text-center backdrop-blur-md">
           <Mascot pose="celebrate" size={96} decorative={false} />
@@ -141,7 +172,7 @@ export const ScanEntryView: React.FC = () => {
             {t.batchScanning(
               batchProgress.currentFile,
               batchProgress.totalFiles,
-              batchProgress.foundCards
+              batchProgress.foundCards,
             )}
           </p>
         </div>

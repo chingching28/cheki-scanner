@@ -1,4 +1,6 @@
+import { EventRecord } from '../../db/chekiDb';
 import { ChekiListItem } from '../../db/chekiRepository';
+import { isPendingPhoto } from './collectionMetrics';
 
 export type StatsPeriod = 'all' | 'year' | 'month';
 
@@ -13,6 +15,7 @@ export interface MemberStat {
   name: string;
   groupName: string;
   count: number;
+  pendingCount: number;
   sharePct: number;
   firstDate: string;
   latestDate: string;
@@ -28,8 +31,12 @@ export interface MonthlyStat {
 
 export interface StatsSummary {
   totalChekis: number;
+  completeChekis: number;
+  pendingChekis: number;
   uniqueMembers: number;
+  /** Calculated strictly from EventRecord entries (never inferred from Cheki count) */
   uniqueEvents: number;
+  /** Calculated strictly from distinct EventRecord dates */
   activeDays: number;
   favoritesCount: number;
   members: MemberStat[];
@@ -39,33 +46,44 @@ export interface StatsSummary {
 
 const MILESTONE_NUMBERS = [1, 10, 25, 50, 100, 200, 300, 500, 1000];
 
-export function filterByPeriod(items: ChekiListItem[], period: StatsPeriod): ChekiListItem[] {
-  if (period === 'all') return items;
+export function matchesPeriod(dateStr: string, period: StatsPeriod): boolean {
+  if (period === 'all') return true;
   const now = new Date();
   const yyyy = String(now.getFullYear());
   const ym = `${yyyy}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-  return items.filter((it) => {
-    const d = it.eventDate || '';
-    if (period === 'year') return d.startsWith(yyyy);
-    return d.startsWith(ym);
-  });
+  if (period === 'year') return (dateStr || '').startsWith(yyyy);
+  return (dateStr || '').startsWith(ym);
 }
 
-export function computeStats(items: ChekiListItem[], period: StatsPeriod): StatsSummary {
+export function filterByPeriod(items: ChekiListItem[], period: StatsPeriod): ChekiListItem[] {
+  if (period === 'all') return items;
+  // Always use eventDate (activity/collection date), never photo-fill date
+  return items.filter((it) => matchesPeriod(it.eventDate || '', period));
+}
+
+export function computeStats(
+  items: ChekiListItem[],
+  period: StatsPeriod,
+  events: EventRecord[] = [],
+): StatsSummary {
   const filtered = filterByPeriod(items, period);
+  const filteredEvents = events.filter((ev) => matchesPeriod(ev.date || '', period));
+
   const totalChekis = filtered.length;
+  let completeChekis = 0;
+  let pendingChekis = 0;
 
   const memberMap = new Map<string, ChekiListItem[]>();
   const eventMap = new Map<string, { count: number; date: string }>();
-  const daySet = new Set<string>();
   const monthMap = new Map<string, number>();
   let favoritesCount = 0;
 
   for (const item of filtered) {
+    if (isPendingPhoto(item)) pendingChekis++;
+    else completeChekis++;
+
     if (item.isFavorite) favoritesCount++;
     if (item.eventDate) {
-      daySet.add(item.eventDate);
       const ym = item.eventDate.slice(0, 7);
       if (ym.length === 7) {
         monthMap.set(ym, (monthMap.get(ym) ?? 0) + 1);
@@ -82,15 +100,24 @@ export function computeStats(items: ChekiListItem[], period: StatsPeriod): Stats
       const existing = eventMap.get(evKey);
       eventMap.set(evKey, {
         count: (existing?.count ?? 0) + 1,
-        date: existing ? (item.eventDate > existing.date ? item.eventDate : existing.date) : item.eventDate,
+        date: existing
+          ? item.eventDate > existing.date
+            ? item.eventDate
+            : existing.date
+          : item.eventDate,
       });
     }
   }
 
-  // Build member stats & chronological milestones
+  // Meeting days & count come strictly from EventRecord (Spec 1.6)
+  const eventDaySet = new Set<string>();
+  for (const ev of filteredEvents) {
+    if (ev.date) eventDaySet.add(ev.date);
+  }
+
+  // Build member stats & chronological milestones (total includes pending_photo)
   const members: MemberStat[] = Array.from(memberMap.entries())
     .map(([name, list]) => {
-      // Chronological ascending by eventDate then createdAt
       const chrono = [...list].sort((a, b) => {
         if (a.eventDate !== b.eventDate) return a.eventDate.localeCompare(b.eventDate);
         return a.createdAt - b.createdAt;
@@ -109,11 +136,13 @@ export function computeStats(items: ChekiListItem[], period: StatsPeriod): Stats
         }
       }
 
+      const pendingCount = list.filter((it) => isPendingPhoto(it)).length;
       const groupName = list.find((it) => it.groupName)?.groupName ?? '';
       return {
         name,
         groupName,
         count: list.length,
+        pendingCount,
         sharePct: totalChekis > 0 ? Math.round((list.length / totalChekis) * 100) : 0,
         firstDate: chrono[0]?.eventDate ?? '',
         latestDate: chrono[chrono.length - 1]?.eventDate ?? '',
@@ -123,7 +152,6 @@ export function computeStats(items: ChekiListItem[], period: StatsPeriod): Stats
     })
     .sort((a, b) => b.count - a.count);
 
-  // Build last 6 months timeline (or all active months sorted, up to 8)
   const sortedMonths = Array.from(monthMap.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-8)
@@ -142,9 +170,11 @@ export function computeStats(items: ChekiListItem[], period: StatsPeriod): Stats
 
   return {
     totalChekis,
+    completeChekis,
+    pendingChekis,
     uniqueMembers: namedMembersCount,
-    uniqueEvents: eventMap.size,
-    activeDays: daySet.size,
+    uniqueEvents: filteredEvents.length,
+    activeDays: eventDaySet.size,
     favoritesCount,
     members,
     monthly: sortedMonths,

@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Loader2, Sparkles, X } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
-import { OshiQuickPicker } from '../../components/OshiQuickPicker';
-import { ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
+import {
+  OshiSelectionValue,
+  OshiSingleSelector,
+} from '../../components/OshiSingleSelector';
+import { ChekiRecord, ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -10,7 +13,10 @@ import { useSettingsStore } from '../../store/settingsStore';
 interface SaveToAlbumModalProps {
   count: number;
   onClose: () => void;
-  onConfirm: (meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>) => Promise<void>;
+  onConfirm: (
+    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
+    options?: { pairPendingIds: string[] },
+  ) => Promise<void>;
 }
 
 export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
@@ -20,8 +26,12 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
 }) => {
   const { t } = useT();
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
-  const [memberName, setMemberName] = useState('');
-  const [groupName, setGroupName] = useState('');
+
+  const [oshiSel, setOshiSel] = useState<OshiSelectionValue>({
+    mode: 'none',
+    memberName: '',
+    groupName: '',
+  });
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [location, setLocation] = useState('');
@@ -32,25 +42,45 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   const [memo, setMemo] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [recentMembers, setRecentMembers] = useState<string[]>([]);
   const [recentEvents, setRecentEvents] = useState<string[]>([]);
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
+  const [allPending, setAllPending] = useState<ChekiRecord[]>([]);
+  const [saveMode, setSaveMode] = useState<'pair' | 'new'>('pair');
 
   useEffect(() => {
-    void Promise.all([chekiRepository.listAll(), chekiDb.oshis.orderBy('createdAt').toArray()]).then(
-      ([all, oshiList]) => {
-        setOshis(oshiList);
-        const mSet = new Set<string>();
-        const eSet = new Set<string>();
-        for (const item of all) {
-          if (item.memberName) mSet.add(item.memberName);
-          if (item.eventName) eSet.add(item.eventName);
-        }
-        setRecentMembers(Array.from(mSet).slice(0, 6));
-        setRecentEvents(Array.from(eSet).slice(0, 5));
-      },
-    );
+    void Promise.all([
+      chekiRepository.listAll(),
+      chekiDb.oshis.orderBy('createdAt').toArray(),
+      chekiRepository.listAllPending(),
+    ]).then(([all, oshiList, pendingList]) => {
+      setOshis(oshiList);
+      setAllPending(pendingList);
+      const eSet = new Set<string>();
+      for (const item of all) {
+        if (item.eventName) eSet.add(item.eventName);
+      }
+      setRecentEvents(Array.from(eSet).slice(0, 5));
+    });
   }, []);
+
+  // Match pending records by Oshi / Event / Date (falls back to all pending if none filtered)
+  const matchingPending = useMemo(() => {
+    if (allPending.length === 0) return [];
+    const m = oshiSel.memberName.trim().toLowerCase();
+    const ev = eventName.trim().toLowerCase();
+    const dt = eventDate.trim();
+
+    const exact = allPending.filter((r) => {
+      if (m && r.memberName.trim().toLowerCase() !== m) return false;
+      if (ev && r.eventName.trim().toLowerCase() !== ev) return false;
+      if (dt && r.eventDate && r.eventDate !== dt) return false;
+      return true;
+    });
+    if (exact.length > 0) return exact;
+    // If user hasn't picked a member/event yet, offer all pending records
+    if (!m && !ev) return allPending;
+    return [];
+  }, [allPending, oshiSel.memberName, eventName, eventDate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,19 +94,26 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
         priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw))
           ? Math.max(0, parseFloat(priceRaw))
           : undefined;
-      await onConfirm({
-        memberName,
-        groupName,
-        eventName,
-        eventDate,
-        location,
-        storageLocation,
-        price: parsedPrice,
-        status,
-        tags,
-        memo,
-        isFavorite: false,
-      });
+      const pairIds =
+        saveMode === 'pair' && matchingPending.length > 0
+          ? matchingPending.slice(0, count).map((r) => r.id)
+          : [];
+      await onConfirm(
+        {
+          memberName: oshiSel.memberName,
+          groupName: oshiSel.groupName,
+          eventName,
+          eventDate,
+          location,
+          storageLocation,
+          price: parsedPrice,
+          status,
+          tags,
+          memo,
+          isFavorite: false,
+        },
+        { pairPendingIds: pairIds },
+      );
     } finally {
       setSaving(false);
     }
@@ -94,73 +131,66 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="scroll-area flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        <form
+          onSubmit={handleSubmit}
+          className="scroll-area flex-1 space-y-3 overflow-y-auto px-5 py-4"
+        >
           <div className="mascot-row">
             <Mascot pose="guide" size={50} />
             <div className="bubble tail-left text-[12px]">{t.saveModalBubble}</div>
           </div>
 
-          {/* 1-Tap Oshi Profile Quick Pick (grouped by Team) */}
-          {oshis.length > 0 && (
-            <div>
-              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-                {t.oshiQuickPickLabel}
-              </label>
-              <OshiQuickPicker
-                oshis={oshis}
-                ungroupedLabel={t.oshiUngrouped}
-                selectedName={memberName}
-                onSelect={(oshi) => {
-                  setMemberName(oshi.name);
-                  if (oshi.groupName) setGroupName(oshi.groupName);
-                }}
-              />
+          {/* Pending Photo Pairing Banner (Spec 1.5 — prevents double counting!) */}
+          {matchingPending.length > 0 && (
+            <div className="space-y-2 rounded-2xl border-2 border-[var(--mint)] bg-[var(--mint-soft)] p-3">
+              <div className="flex items-center gap-1.5 text-xs font-black text-[#159a7c]">
+                <Sparkles className="h-4 w-4" />
+                <span>搵到待補相記錄（仲有 {matchingPending.length} 張）</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSaveMode('pair')}
+                  className={`rounded-xl border-2 px-2.5 py-2 text-xs font-black transition ${
+                    saveMode === 'pair'
+                      ? 'border-[#159a7c] bg-[#159a7c] text-white'
+                      : 'border-white bg-white text-[var(--ink)]'
+                  }`}
+                >
+                  配對到待補相（預設）
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveMode('new')}
+                  className={`rounded-xl border-2 px-2.5 py-2 text-xs font-black transition ${
+                    saveMode === 'new'
+                      ? 'border-[var(--pink-deep)] bg-[var(--pink)] text-white'
+                      : 'border-white bg-white text-[var(--ink)]'
+                  }`}
+                >
+                  新增為新收藏
+                </button>
+              </div>
+              {saveMode === 'pair' && count > matchingPending.length && (
+                <p className="text-[11px] font-bold text-[#159a7c]">
+                  會補齊 {matchingPending.length} 張待補相，其餘 {count - matchingPending.length}{' '}
+                  張自動新增為新收藏。
+                </p>
+              )}
             </div>
           )}
 
-          {/* Member + Quick Chips */}
-          <div>
-            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-              {t.fieldMember}
-            </label>
-            <input
-              type="text"
-              value={memberName}
-              onChange={(e) => setMemberName(e.target.value)}
-              placeholder={t.fieldMemberPlaceholder}
-              className="input"
-            />
-            {recentMembers.length > 0 && (
-              <div className="chips mt-1.5">
-                {recentMembers.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMemberName(m)}
-                    className={`chip pink min-h-[32px] px-3 py-0.5 text-xs ${
-                      memberName === m ? 'on' : ''
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Single-source Oshi / Group Selector */}
+          <OshiSingleSelector
+            oshis={oshis}
+            value={oshiSel}
+            onChange={setOshiSel}
+            onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
+            ungroupedLabel={t.oshiUngrouped}
+            addOshiLabel={t.oshiAddBtn}
+          />
 
           <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-                {t.fieldGroup}
-              </label>
-              <input
-                type="text"
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                placeholder={t.fieldGroupPlaceholder}
-                className="input"
-              />
-            </div>
             <div>
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 {t.fieldDate}
@@ -172,39 +202,38 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
                 className="input"
               />
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                {t.fieldEvent}
+              </label>
+              <input
+                type="text"
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                placeholder={t.fieldEventPlaceholder}
+                className="input"
+              />
+            </div>
           </div>
 
-          {/* Event + Quick Chips */}
-          <div>
-            <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-              {t.fieldEvent}
-            </label>
-            <input
-              type="text"
-              value={eventName}
-              onChange={(e) => setEventName(e.target.value)}
-              placeholder={t.fieldEventPlaceholder}
-              className="input"
-            />
-            {recentEvents.length > 0 && (
-              <div className="chips mt-1.5">
-                {recentEvents.map((ev) => (
-                  <button
-                    key={ev}
-                    type="button"
-                    onClick={() => setEventName(ev)}
-                    className={`chip pink min-h-[32px] px-3 py-0.5 text-xs ${
-                      eventName === ev ? 'on' : ''
-                    }`}
-                  >
-                    {ev}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {recentEvents.length > 0 && (
+            <div className="chips">
+              {recentEvents.map((ev) => (
+                <button
+                  key={ev}
+                  type="button"
+                  onClick={() => setEventName(ev)}
+                  className={`chip pink min-h-[32px] px-3 py-0.5 text-xs ${
+                    eventName === ev ? 'on' : ''
+                  }`}
+                >
+                  {ev}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {/* Price per Cheki + Auto-sync to Private Spending */}
+          {/* Price per Cheki */}
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className="block text-xs font-black text-[var(--pink-deep)]">

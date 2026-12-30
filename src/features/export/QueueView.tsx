@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Camera,
@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Loader2,
   Share2,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
@@ -56,6 +57,12 @@ export const QueueView: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [resultBanner, setResultBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    void chekiRepository.listAllPending().then((list) => setPendingCount(list.length));
+  }, [items.length]);
 
   const handleImportMore = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -73,22 +80,52 @@ export const QueueView: React.FC = () => {
 
   const handleSaveBatchToAlbum = async (
     meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
+    options?: { pairPendingIds: string[] },
   ) => {
-    for (const item of items) {
+    const pairIds = options?.pairPendingIds ?? [];
+    let filled = 0;
+    let added = 0;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
       const blob = await ensureRenderedBlob(item, setItemOutput);
-      await chekiRepository.save(
-        {
+      const targetPendingId = pairIds[i];
+
+      if (targetPendingId) {
+        await chekiRepository.fillPendingPhoto(targetPendingId, blob, {
           ...meta,
           formatId: item.formatId,
           cropMode: item.cropMode,
-        },
-        blob
-      );
+        });
+        filled++;
+      } else {
+        await chekiRepository.save(
+          {
+            ...meta,
+            formatId: item.formatId,
+            cropMode: item.cropMode,
+          },
+          blob,
+        );
+        added++;
+      }
     }
 
     setShowSaveModal(false);
     clearQueue();
-    setScreen('gallery');
+    if (filled > 0) {
+      setResultBanner(
+        added > 0
+          ? `已補相 ${filled} 張，新增 ${added} 張 ♡`
+          : `已補相 ${filled} 張 ♡`,
+      );
+      window.setTimeout(() => {
+        setResultBanner(null);
+        setScreen('gallery');
+      }, 1200);
+    } else {
+      setScreen('gallery');
+    }
   };
 
   const handleExportAll = async (forceZip = false) => {
@@ -119,6 +156,19 @@ export const QueueView: React.FC = () => {
       {/* Scrollable Body */}
       <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-2">
         <div className="mx-auto max-w-md space-y-3.5">
+          {resultBanner && (
+            <div className="note-box mint text-center text-xs font-black">
+              {resultBanner}
+            </div>
+          )}
+          {pendingCount > 0 && items.length > 0 && (
+            <div className="note-box mint flex items-center gap-2 text-xs">
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>
+                你仲有 {pendingCount} 張「待補相」記錄，撳「儲存到收藏」時可自動配對補相唔會重複計數 ♡
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <button type="button" onClick={() => setScreen('camera')} className="back">
               <ChevronLeft className="h-4 w-4" />

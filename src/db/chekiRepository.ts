@@ -2,7 +2,9 @@ import JSZip from 'jszip';
 import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
 import {
   ChekiRecord,
+  ChekiSource,
   ChekiStatus,
+  CollectionItemType,
   EventRecord,
   ExpenseRecord,
   OshiProfile,
@@ -17,13 +19,30 @@ export interface ChekiMetaInput {
   memberName: string;
   groupName: string;
   eventName: string;
+  eventId?: string;
   location: string;
   storageLocation?: string;
   price?: number;
   status?: ChekiStatus;
+  source?: ChekiSource;
+  itemType?: CollectionItemType;
   tags: string[];
   memo?: string;
   isFavorite?: boolean;
+}
+
+export interface PendingBatchInput {
+  quantity: number;
+  memberName: string;
+  groupName: string;
+  eventName: string;
+  eventId?: string;
+  eventDate: string;
+  itemType: CollectionItemType;
+  memo?: string;
+  unitPrice?: number;
+  createExpense?: boolean;
+  oshiId?: string;
 }
 
 export interface ChekiListItem extends ChekiRecord {
@@ -35,6 +54,8 @@ export interface StorageInfo {
   quotaBytes: number;
   persisted: boolean;
 }
+
+export type RestoreMode = 'merge' | 'overwrite';
 
 /**
  * Generates a lightweight ~15KB thumbnail (max 320px) for smooth 60fps gallery scrolling.
@@ -61,11 +82,7 @@ async function createThumbnailBlob(sourceBlob: Blob, maxDim = 320): Promise<Blob
     ctx.drawImage(img, 0, 0, w, h);
 
     return await new Promise<Blob>((resolve) => {
-      canvas.toBlob(
-        (b) => resolve(b ?? sourceBlob),
-        'image/jpeg',
-        0.82
-      );
+      canvas.toBlob((b) => resolve(b ?? sourceBlob), 'image/jpeg', 0.82);
     });
   } finally {
     URL.revokeObjectURL(url);
@@ -82,21 +99,31 @@ async function requestPersistentStorage(): Promise<void> {
   }
 }
 
+function makeUuid(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export const chekiRepository = {
   async save(meta: ChekiMetaInput, frontBlob: Blob, backBlob?: Blob): Promise<string> {
     await requestPersistentStorage();
-    const id = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const id = makeUuid('chk');
+    const now = Date.now();
     const thumbBlob = await createThumbnailBlob(frontBlob, 320);
 
     const record: ChekiRecord = {
       id,
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       eventDate: meta.eventDate || new Date().toISOString().slice(0, 10),
       formatId: meta.formatId,
       cropMode: meta.cropMode,
       memberName: meta.memberName.trim(),
       groupName: meta.groupName.trim(),
       eventName: meta.eventName.trim(),
+      eventId: meta.eventId,
       location: meta.location.trim(),
       storageLocation: (meta.storageLocation ?? '').trim(),
       price:
@@ -104,6 +131,9 @@ export const chekiRepository = {
           ? meta.price
           : undefined,
       status: meta.status ?? 'have',
+      photoStatus: 'complete',
+      source: meta.source ?? 'scan',
+      itemType: meta.itemType ?? 'cheki',
       tags: meta.tags.map((t) => t.trim()).filter(Boolean),
       memo: (meta.memo ?? '').trim(),
       isFavorite: Boolean(meta.isFavorite),
@@ -117,6 +147,226 @@ export const chekiRepository = {
     });
 
     return id;
+  },
+
+  /**
+   * Quick-Count ("先記數"): creates N independent pending_photo records sharing a countBatchId.
+   * Optionally creates 1 linked ExpenseRecord when unitPrice > 0 and createExpense is true.
+   */
+  async createPendingBatch(
+    input: PendingBatchInput,
+  ): Promise<{ batchId: string; createdIds: string[]; expenseId?: string }> {
+    await requestPersistentStorage();
+    const qty = Math.max(1, Math.min(999, Math.floor(input.quantity)));
+    const batchId = makeUuid('batch');
+    const now = Date.now();
+    const dateStr = input.eventDate || new Date().toISOString().slice(0, 10);
+    const validPrice =
+      typeof input.unitPrice === 'number' && !Number.isNaN(input.unitPrice) && input.unitPrice >= 0
+        ? input.unitPrice
+        : undefined;
+
+    const records: ChekiRecord[] = [];
+    for (let i = 0; i < qty; i++) {
+      records.push({
+        id: makeUuid('chk'),
+        createdAt: now + i,
+        updatedAt: now + i,
+        eventDate: dateStr,
+        formatId: 'mini',
+        cropMode: 'full',
+        memberName: input.memberName.trim(),
+        groupName: input.groupName.trim(),
+        eventName: input.eventName.trim(),
+        eventId: input.eventId || undefined,
+        location: '',
+        storageLocation: '',
+        price: validPrice,
+        status: 'have',
+        photoStatus: 'pending_photo',
+        source: 'manual_count',
+        countBatchId: batchId,
+        itemType: input.itemType || 'cheki',
+        tags: [],
+        memo: (input.memo ?? '').trim(),
+        isFavorite: false,
+        hasBack: false,
+      });
+    }
+
+    let expenseId: string | undefined;
+    await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.expenses, async () => {
+      await chekiDb.chekis.bulkPut(records);
+      if (input.createExpense && validPrice !== undefined) {
+        expenseId = makeUuid('ex');
+        const total = Math.round(validPrice * qty * 100) / 100;
+        await chekiDb.expenses.put({
+          id: expenseId,
+          createdAt: now,
+          date: dateStr,
+          category: 'cheki',
+          title: input.memberName.trim() || '拍立得',
+          unitPrice: validPrice,
+          quantity: qty,
+          totalAmount: total,
+          oshiId: input.oshiId || undefined,
+          oshiName: input.memberName.trim() || undefined,
+          eventId: input.eventId || undefined,
+          eventTitle: input.eventName.trim() || undefined,
+          countBatchId: batchId,
+          note: (input.memo ?? '').trim() || undefined,
+        });
+      }
+    });
+
+    return { batchId, createdIds: records.map((r) => r.id), expenseId };
+  },
+
+  /**
+   * Fills an existing pending_photo record with a scanned/imported photo without creating a duplicate.
+   * Preserves the original eventDate so monthly stats stay on the activity date!
+   */
+  async fillPendingPhoto(
+    id: string,
+    frontBlob: Blob,
+    patch?: Partial<Omit<ChekiMetaInput, 'eventDate'>> & { eventDate?: string },
+  ): Promise<boolean> {
+    const existing = await chekiDb.chekis.get(id);
+    if (!existing) return false;
+
+    const thumbBlob = await createThumbnailBlob(frontBlob, 320);
+    const now = Date.now();
+
+    const updated: ChekiRecord = {
+      ...existing,
+      updatedAt: now,
+      photoStatus: 'complete',
+      formatId: patch?.formatId ?? existing.formatId,
+      cropMode: patch?.cropMode ?? existing.cropMode,
+      memberName: patch?.memberName !== undefined ? patch.memberName.trim() : existing.memberName,
+      groupName: patch?.groupName !== undefined ? patch.groupName.trim() : existing.groupName,
+      eventName: patch?.eventName !== undefined ? patch.eventName.trim() : existing.eventName,
+      location: patch?.location !== undefined ? patch.location.trim() : existing.location,
+      storageLocation:
+        patch?.storageLocation !== undefined
+          ? patch.storageLocation.trim()
+          : existing.storageLocation,
+      price: patch?.price !== undefined ? patch.price : existing.price,
+      status: patch?.status ?? existing.status,
+      tags: patch?.tags ? patch.tags.map((t) => t.trim()).filter(Boolean) : existing.tags,
+      memo: patch?.memo !== undefined ? patch.memo.trim() : existing.memo,
+      // Keep original eventDate unless explicitly changed to a non-empty value when existing was empty
+      eventDate: existing.eventDate || patch?.eventDate || new Date().toISOString().slice(0, 10),
+    };
+
+    await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.thumbs, chekiDb.images, async () => {
+      await chekiDb.chekis.put(updated);
+      await chekiDb.thumbs.put({ id, blob: thumbBlob });
+      await chekiDb.images.put({ id, frontBlob });
+    });
+
+    return true;
+  },
+
+  /**
+   * Finds pending_photo records matching member / event / date (exact match first, then all pending).
+   */
+  async findMatchingPending(filter: {
+    memberName?: string;
+    eventName?: string;
+    eventDate?: string;
+  }): Promise<ChekiRecord[]> {
+    const allPending = await chekiDb.chekis
+      .where('photoStatus')
+      .equals('pending_photo')
+      .sortBy('createdAt');
+    const m = (filter.memberName ?? '').trim().toLowerCase();
+    const ev = (filter.eventName ?? '').trim().toLowerCase();
+    const dt = (filter.eventDate ?? '').trim();
+
+    return allPending.filter((r) => {
+      if (m && r.memberName.trim().toLowerCase() !== m) return false;
+      if (ev && r.eventName.trim().toLowerCase() !== ev) return false;
+      if (dt && r.eventDate && r.eventDate !== dt) return false;
+      return true;
+    });
+  },
+
+  async listAllPending(): Promise<ChekiRecord[]> {
+    return chekiDb.chekis.where('photoStatus').equals('pending_photo').sortBy('createdAt');
+  },
+
+  /**
+   * Batch-edits all pending_photo records sharing a countBatchId.
+   */
+  async updateBatchMeta(
+    countBatchId: string,
+    patch: { memberName?: string; groupName?: string; eventName?: string; eventDate?: string },
+  ): Promise<number> {
+    const rows = await chekiDb.chekis.where('countBatchId').equals(countBatchId).toArray();
+    const now = Date.now();
+    await chekiDb.chekis.bulkPut(
+      rows.map((r) => ({
+        ...r,
+        memberName: patch.memberName !== undefined ? patch.memberName.trim() : r.memberName,
+        groupName: patch.groupName !== undefined ? patch.groupName.trim() : r.groupName,
+        eventName: patch.eventName !== undefined ? patch.eventName.trim() : r.eventName,
+        eventDate: patch.eventDate !== undefined ? patch.eventDate : r.eventDate,
+        updatedAt: now,
+      })),
+    );
+    return rows.length;
+  },
+
+  /**
+   * Adjusts total quantity of a Quick-Count batch:
+   * - Increasing adds new pending_photo records cloned from the batch template.
+   * - Decreasing deletes ONLY un-filled pending_photo records (complete records are never touched).
+   */
+  async adjustBatchCount(
+    countBatchId: string,
+    targetTotalCount: number,
+  ): Promise<{ added: number; removed: ChekiRecord[] }> {
+    const rows = await chekiDb.chekis.where('countBatchId').equals(countBatchId).sortBy('createdAt');
+    if (rows.length === 0) return { added: 0, removed: [] };
+
+    const completeRows = rows.filter((r) => r.photoStatus !== 'pending_photo');
+    const pendingRows = rows.filter((r) => r.photoStatus === 'pending_photo');
+    const clampedTarget = Math.max(completeRows.length, Math.min(999, Math.floor(targetTotalCount)));
+
+    if (clampedTarget === rows.length) return { added: 0, removed: [] };
+
+    if (clampedTarget > rows.length) {
+      const diff = clampedTarget - rows.length;
+      const tpl = rows[rows.length - 1];
+      const now = Date.now();
+      const extra: ChekiRecord[] = [];
+      for (let i = 0; i < diff; i++) {
+        extra.push({
+          ...tpl,
+          id: makeUuid('chk'),
+          createdAt: now + i,
+          updatedAt: now + i,
+          photoStatus: 'pending_photo',
+          hasBack: false,
+        });
+      }
+      await chekiDb.chekis.bulkPut(extra);
+      return { added: diff, removed: [] };
+    } else {
+      const toRemoveCount = Math.min(pendingRows.length, rows.length - clampedTarget);
+      const removed = pendingRows.slice(pendingRows.length - toRemoveCount);
+      await chekiDb.chekis.bulkDelete(removed.map((r) => r.id));
+      return { added: 0, removed };
+    }
+  },
+
+  /**
+   * Restores previously deleted pending ChekiRecord rows (used by 5s Undo toast).
+   */
+  async restoreRecords(records: ChekiRecord[]): Promise<void> {
+    if (records.length === 0) return;
+    await chekiDb.chekis.bulkPut(records);
   },
 
   async listAll(): Promise<ChekiListItem[]> {
@@ -140,7 +390,7 @@ export const chekiRepository = {
       const existing = await chekiDb.images.get(id);
       if (!existing) return;
       await chekiDb.images.put({ ...existing, backBlob });
-      await chekiDb.chekis.update(id, { hasBack: true });
+      await chekiDb.chekis.update(id, { hasBack: true, updatedAt: Date.now() });
     });
   },
 
@@ -149,12 +399,12 @@ export const chekiRepository = {
       const existing = await chekiDb.images.get(id);
       if (!existing) return;
       await chekiDb.images.put({ id: existing.id, frontBlob: existing.frontBlob });
-      await chekiDb.chekis.update(id, { hasBack: false });
+      await chekiDb.chekis.update(id, { hasBack: false, updatedAt: Date.now() });
     });
   },
 
   async updateMeta(id: string, patch: Partial<Omit<ChekiRecord, 'id' | 'createdAt'>>): Promise<void> {
-    await chekiDb.chekis.update(id, patch);
+    await chekiDb.chekis.update(id, { ...patch, updatedAt: Date.now() });
   },
 
   async deleteMany(ids: string[]): Promise<void> {
@@ -229,9 +479,10 @@ export const chekiRepository = {
       'manifest.json',
       JSON.stringify(
         {
-          version: 2,
+          version: 3,
           exportedAt: new Date().toISOString(),
           count: records.length,
+          pendingCount: records.filter((r) => r.photoStatus === 'pending_photo').length,
           records,
           oshis,
           events,
@@ -239,12 +490,13 @@ export const chekiRepository = {
           expenses,
         },
         null,
-        2
-      )
+        2,
+      ),
     );
 
     const imgFolder = zip.folder('images');
     for (const rec of records) {
+      if (rec.photoStatus === 'pending_photo') continue;
       const row = await chekiDb.images.get(rec.id);
       if (row?.frontBlob && imgFolder) {
         imgFolder.file(`${rec.id}_front.jpg`, row.frontBlob);
@@ -257,7 +509,82 @@ export const chekiRepository = {
     return zip.generateAsync({ type: 'blob' });
   },
 
-  async importBackupZip(file: File): Promise<number> {
+  async exportJson(): Promise<Blob> {
+    const [records, oshis, events, tickets, expenses] = await Promise.all([
+      chekiDb.chekis.toArray(),
+      chekiDb.oshis.toArray(),
+      chekiDb.events.toArray(),
+      chekiDb.tickets.toArray(),
+      chekiDb.expenses.toArray(),
+    ]);
+    return new Blob(
+      [
+        JSON.stringify(
+          {
+            version: 3,
+            exportedAt: new Date().toISOString(),
+            records,
+            oshis,
+            events,
+            tickets,
+            expenses,
+          },
+          null,
+          2,
+        ),
+      ],
+      { type: 'application/json;charset=utf-8' },
+    );
+  },
+
+  async exportCsv(): Promise<Blob> {
+    const records = await chekiDb.chekis.orderBy('createdAt').reverse().toArray();
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = [
+      'id',
+      'photoStatus',
+      'source',
+      'countBatchId',
+      'eventDate',
+      'memberName',
+      'groupName',
+      'eventName',
+      'eventId',
+      'itemType',
+      'price',
+      'status',
+      'storageLocation',
+      'memo',
+    ].join(',');
+    const rows = records.map((r) =>
+      [
+        r.id,
+        r.photoStatus ?? 'complete',
+        r.source ?? 'scan',
+        r.countBatchId ?? '',
+        r.eventDate,
+        r.memberName,
+        r.groupName,
+        r.eventName,
+        r.eventId ?? '',
+        r.itemType ?? 'cheki',
+        r.price ?? '',
+        r.status ?? 'have',
+        r.storageLocation ?? '',
+        r.memo,
+      ]
+        .map(esc)
+        .join(','),
+    );
+    return new Blob(['\ufeff' + [header, ...rows].join('\n')], {
+      type: 'text/csv;charset=utf-8',
+    });
+  },
+
+  async importBackupZip(
+    file: File,
+    mode: RestoreMode = 'merge',
+  ): Promise<{ total: number; pending: number }> {
     const zip = await JSZip.loadAsync(file);
     const manifestFile = zip.file('manifest.json');
     if (!manifestFile) {
@@ -272,9 +599,27 @@ export const chekiRepository = {
       expenses?: ExpenseRecord[];
     };
     const records = parsed.records ?? [];
+
+    if (mode === 'overwrite') {
+      await this.clearAllLocalData();
+    }
+
     let imported = 0;
+    let pendingImported = 0;
 
     for (const rec of records) {
+      if (rec.photoStatus === 'pending_photo') {
+        await chekiDb.chekis.put({
+          ...rec,
+          photoStatus: 'pending_photo',
+          source: rec.source ?? 'manual_count',
+          hasBack: false,
+        });
+        imported++;
+        pendingImported++;
+        continue;
+      }
+
       const frontEntry = zip.file(`images/${rec.id}_front.jpg`);
       if (!frontEntry) continue;
       const frontBlob = await frontEntry.async('blob');
@@ -283,7 +628,12 @@ export const chekiRepository = {
       const thumbBlob = await createThumbnailBlob(frontBlob, 320);
 
       await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.thumbs, chekiDb.images, async () => {
-        await chekiDb.chekis.put({ ...rec, hasBack: Boolean(backBlob) });
+        await chekiDb.chekis.put({
+          ...rec,
+          photoStatus: 'complete',
+          source: rec.source ?? 'scan',
+          hasBack: Boolean(backBlob),
+        });
         await chekiDb.thumbs.put({ id: rec.id, blob: thumbBlob });
         await chekiDb.images.put({ id: rec.id, frontBlob, backBlob });
       });
@@ -303,6 +653,6 @@ export const chekiRepository = {
       await chekiDb.expenses.bulkPut(parsed.expenses);
     }
 
-    return imported;
+    return { total: imported, pending: pendingImported };
   },
 };
