@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Calendar as CalendarIcon,
   Camera,
+  Grid,
   Hash,
   Heart,
   Loader2,
@@ -9,10 +10,11 @@ import {
   RotateCw,
   Search,
   Undo2,
+  Users,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
-import { ChekiRecord, ChekiStatus } from '../../db/chekiDb';
+import { ChekiRecord, ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
@@ -121,8 +123,13 @@ export const GalleryView: React.FC = () => {
   const setCalendarJumpMonth = useScanStore((s) => s.setCalendarJumpMonth);
 
   const [records, setRecords] = useState<ChekiListItem[]>([]);
+  const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [photoFilter, setPhotoFilter] = useState<'all' | 'complete' | 'pending'>('all');
+  // 3 views:
+  // - 'all': all complete (has-photo) Chekis in a 3-col grid (no pending cards cluttering it)
+  // - 'by_person': complete (has-photo) Chekis grouped by person (推)
+  // - 'pending': pending_photo cards waiting to be filled
+  const [viewTab, setViewTab] = useState<'all' | 'by_person' | 'pending'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ChekiStatus | 'fav'>('all');
   const [selectedGroup, setSelectedGroup] = useState<string>('');
   const [selectedMember, setSelectedMember] = useState<string>('');
@@ -132,15 +139,19 @@ export const GalleryView: React.FC = () => {
   const [selectedPending, setSelectedPending] = useState<ChekiRecord | null>(null);
   const [showQuickCount, setShowQuickCount] = useState(false);
 
-  // 5-second Undo toast for deleted pending records
+  // 6-second Undo toast for deleted pending records
   const [undoDeleted, setUndoDeleted] = useState<ChekiRecord[] | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await chekiRepository.listAll();
+      const [list, oshiList] = await Promise.all([
+        chekiRepository.listAll(),
+        chekiDb.oshis.orderBy('createdAt').toArray(),
+      ]);
       setRecords(list);
+      setOshis(oshiList);
     } finally {
       setLoading(false);
     }
@@ -173,6 +184,14 @@ export const GalleryView: React.FC = () => {
   // Single source of truth for counts
   const counts = useMemo(() => computeCollectionCounts(records), [records]);
 
+  const oshiColorByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const o of oshis) {
+      map.set(o.name.trim(), o.color);
+    }
+    return map;
+  }, [oshis]);
+
   const groups = useMemo(
     () => Array.from(counts.byGroup.entries()).sort((a, b) => b[1].total - a[1].total),
     [counts.byGroup],
@@ -190,8 +209,9 @@ export const GalleryView: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((r) => {
       const pend = isPendingPhoto(r);
-      if (photoFilter === 'complete' && pend) return false;
-      if (photoFilter === 'pending' && !pend) return false;
+      // 'all' and 'by_person' only show complete (has-photo) cards; 'pending' shows pending_photo cards
+      if (viewTab === 'pending' && !pend) return false;
+      if (viewTab !== 'pending' && pend) return false;
 
       const st = r.status ?? 'have';
       if (statusFilter === 'fav' && !r.isFavorite) return false;
@@ -209,12 +229,41 @@ export const GalleryView: React.FC = () => {
       }
       return true;
     });
-  }, [records, photoFilter, statusFilter, selectedGroup, selectedMember, searchQuery]);
+  }, [records, viewTab, statusFilter, selectedGroup, selectedMember, searchQuery]);
+
+  // Group complete Chekis by person (推) for the 'by_person' tab
+  const personSections = useMemo(() => {
+    if (viewTab !== 'by_person') return [];
+    const map = new Map<
+      string,
+      { name: string; groupName: string; items: ChekiListItem[]; pendingCount: number }
+    >();
+    for (const r of filteredRecords) {
+      const key = r.memberName.trim();
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(r);
+        if (!existing.groupName && r.groupName) existing.groupName = r.groupName;
+      } else {
+        const pendingCount = key ? (counts.byMember.get(key)?.pending ?? 0) : 0;
+        map.set(key, {
+          name: key,
+          groupName: r.groupName.trim(),
+          items: [r],
+          pendingCount,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (!a.name && b.name) return 1;
+      if (a.name && !b.name) return -1;
+      return b.items.length - a.items.length;
+    });
+  }, [viewTab, filteredRecords, counts.byMember]);
 
   const getStatusLabel = (st?: ChekiStatus) =>
     st === 'want' ? t.statusWant : st === 'dup' ? t.statusDup : t.statusHave;
 
-  // Header subtitle format: "共 128 件 · 5 張待補相" (or "共 128 件拍立得" when 0 pending)
   const headerSubtitle =
     counts.pending > 0
       ? `共 ${counts.total} 件 · ${counts.pending} 張待補相`
@@ -224,7 +273,7 @@ export const GalleryView: React.FC = () => {
     <div className="flex h-full w-full flex-col">
       <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-3">
         <div className="mx-auto max-w-md space-y-3.5">
-          {/* Header: no duplicate backup icon; shows "+ 先記數" when non-empty */}
+          {/* Header */}
           <div className="p-head">
             <div>
               <h1>{t.albumTitle}</h1>
@@ -275,26 +324,28 @@ export const GalleryView: React.FC = () => {
                 </button>
               </div>
 
-              {/* Photo-Status Segmented Filter: 全部 / 已有相 / 待補相 */}
-              <div className="seg" role="group" aria-label="Photo Status Filter">
+              {/* 3-Way Segmented Bar: 全部 (已有相) | 按推分類 | 待補相 */}
+              <div className="seg" role="group" aria-label="Collection View">
                 <button
                   type="button"
-                  onClick={() => setPhotoFilter('all')}
-                  className={photoFilter === 'all' ? 'on' : ''}
+                  onClick={() => setViewTab('all')}
+                  className={viewTab === 'all' ? 'on' : ''}
                 >
-                  <span>全部 ({counts.total})</span>
+                  <Grid className="h-3.5 w-3.5" />
+                  <span>全部 ({counts.complete})</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPhotoFilter('complete')}
-                  className={photoFilter === 'complete' ? 'on' : ''}
+                  onClick={() => setViewTab('by_person')}
+                  className={viewTab === 'by_person' ? 'on' : ''}
                 >
-                  <span>已有相 ({counts.complete})</span>
+                  <Users className="h-3.5 w-3.5" />
+                  <span>按推分類</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPhotoFilter('pending')}
-                  className={photoFilter === 'pending' ? 'on' : ''}
+                  onClick={() => setViewTab('pending')}
+                  className={viewTab === 'pending' ? 'on' : ''}
                 >
                   <span>待補相 ({counts.pending})</span>
                 </button>
@@ -316,7 +367,7 @@ export const GalleryView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Filter Chips: Status + Groups + Members (with +N 待補 badge) */}
+              {/* Filter Chips: Status + Groups + Members */}
               <div className="chips scroll">
                 <button
                   type="button"
@@ -400,7 +451,7 @@ export const GalleryView: React.FC = () => {
             </>
           )}
 
-          {/* Content Area (Pure Grid — Single Calendar lives in Events) */}
+          {/* Content Area */}
           {loading ? (
             <div className="flex justify-center py-16">
               <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
@@ -436,11 +487,87 @@ export const GalleryView: React.FC = () => {
             <div className="card flex flex-col items-center border-dashed py-8 text-center">
               <Mascot pose="empty" size={84} />
               <b className="mt-2 text-[15px] font-black text-[var(--ink)]">
-                {t.albumSearchEmptyTitle}
+                {viewTab === 'pending'
+                  ? '暫時冇待補相記錄 ♡'
+                  : counts.complete === 0 && counts.pending > 0
+                    ? `仲有 ${counts.pending} 張待補相未入相`
+                    : t.albumSearchEmptyTitle}
               </b>
               <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
-                {t.albumSearchEmptyDesc}
+                {viewTab === 'pending'
+                  ? '全部拍立得都已經齊相，或者可以用右上角「+ 先記數」記低現場張數。'
+                  : counts.complete === 0 && counts.pending > 0
+                    ? '撳上方「待補相」分頁就可以逐張補相，或者直接掃描新拍立得。'
+                    : t.albumSearchEmptyDesc}
               </p>
+              {viewTab !== 'pending' && counts.complete === 0 && counts.pending > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setViewTab('pending')}
+                  className="btn sm mt-3.5 max-w-[200px]"
+                >
+                  去「待補相 ({counts.pending})」補相
+                </button>
+              )}
+            </div>
+          ) : viewTab === 'by_person' ? (
+            <div className="space-y-4">
+              {personSections.map((sec) => {
+                const badgeColor = oshiColorByName.get(sec.name) || 'var(--pink)';
+                return (
+                  <section
+                    key={sec.name || '__unnamed'}
+                    className="card-white space-y-2.5 p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black text-white shadow"
+                          style={{ background: badgeColor }}
+                        >
+                          {(sec.name || '未').slice(0, 1)}
+                        </span>
+                        <div className="min-w-0">
+                          <b className="block truncate text-sm font-black text-[var(--ink)]">
+                            {sec.name || '未分類'}
+                          </b>
+                          {sec.groupName && (
+                            <span className="block truncate text-[10.5px] font-bold text-[var(--muted)]">
+                              {sec.groupName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {sec.pendingCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedMember(sec.name);
+                              setViewTab('pending');
+                            }}
+                            className="pill butter cursor-pointer border-0 text-[10px]"
+                          >
+                            +{sec.pendingCount} 待補
+                          </button>
+                        )}
+                        <span className="pill pink text-[11px]">{sec.items.length} 張</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      {sec.items.map((item) => (
+                        <ThumbCard
+                          key={item.id}
+                          item={item}
+                          statusLabel={getStatusLabel(item.status)}
+                          onSelect={() => setSelectedRecord(item)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2.5">
@@ -463,7 +590,7 @@ export const GalleryView: React.FC = () => {
         </div>
       </div>
 
-      {/* 5+ second Undo Toast after deleting pending records */}
+      {/* 6-second Undo Toast after deleting pending records */}
       {undoDeleted && (
         <div className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-center justify-between rounded-2xl bg-[#33262b] px-4 py-3 text-xs font-black text-white shadow-xl">
           <span>已刪除 {undoDeleted.length} 張待補相</span>
