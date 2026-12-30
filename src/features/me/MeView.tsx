@@ -15,17 +15,20 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Smartphone,
   Smile,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
+import { InstallAppSheet } from '../../components/InstallAppSheet';
 import { Mascot } from '../../components/Mascot';
 import { groupOshisByTeam } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
 import { OshiProfile, chekiDb } from '../../db/chekiDb';
 import { RestoreMode, StorageInfo, chekiRepository } from '../../db/chekiRepository';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
@@ -62,6 +65,7 @@ export const MeView: React.FC = () => {
   const markBackupDone = useSettingsStore((s) => s.markBackupDone);
   const dismissBackupReminder = useSettingsStore((s) => s.dismissBackupReminder);
   const clearQueue = useScanStore((s) => s.clearQueue);
+  const pwa = usePwaInstall();
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [totalCount, setTotalCount] = useState(0);
@@ -70,6 +74,7 @@ export const MeView: React.FC = () => {
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
@@ -480,6 +485,30 @@ export const MeView: React.FC = () => {
                 <span>匯出 JSON</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={pwa.isStandalone}
+              onClick={async () => {
+                if (pwa.canNativePrompt) {
+                  await pwa.triggerNativeInstall();
+                } else {
+                  setShowInstallGuide(true);
+                }
+              }}
+              className={`flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-black transition ${
+                pwa.isStandalone
+                  ? 'border-[var(--mint)] bg-[var(--mint-soft)] text-[#159a7c]'
+                  : 'border-[var(--pink)] bg-[var(--pink-soft)] text-[var(--pink-deep)] active:scale-[0.99]'
+              }`}
+            >
+              <Smartphone className="h-4 w-4" />
+              <span>
+                {pwa.isStandalone
+                  ? '已安裝為主畫面 App ✓'
+                  : '加到主畫面（安裝 App）'}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -894,6 +923,14 @@ export const MeView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {showInstallGuide && (
+        <InstallAppSheet
+          isIos={pwa.isIos}
+          isIosSafari={pwa.isIosSafari}
+          onClose={() => setShowInstallGuide(false)}
+        />
       )}
 
       {/* Clear Local Storage Confirmation Sheet */}

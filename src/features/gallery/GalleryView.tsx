@@ -9,13 +9,17 @@ import {
   Plus,
   RotateCw,
   Search,
+  Smartphone,
   Undo2,
   Users,
+  X,
 } from 'lucide-react';
+import { InstallAppSheet } from '../../components/InstallAppSheet';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
 import { ChekiRecord, ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { computeCollectionCounts, isPendingPhoto } from '../stats/collectionMetrics';
@@ -138,6 +142,16 @@ export const GalleryView: React.FC = () => {
   const [selectedRecord, setSelectedRecord] = useState<ChekiListItem | null>(null);
   const [selectedPending, setSelectedPending] = useState<ChekiRecord | null>(null);
   const [showQuickCount, setShowQuickCount] = useState(false);
+
+  const pwa = usePwaInstall();
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('hide-install-banner') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // 6-second Undo toast for deleted pending records
   const [undoDeleted, setUndoDeleted] = useState<ChekiRecord[] | null>(null);
@@ -296,6 +310,41 @@ export const GalleryView: React.FC = () => {
             <Mascot pose="search" size={54} />
             <div className="bubble tail-left text-[12.5px]">{t.albumBubble}</div>
           </div>
+
+          {/* Install to Home Screen Banner (auto-hidden once installed as PWA) */}
+          {!pwa.isStandalone && !installBannerDismissed && (
+            <div className="flex items-center gap-2 rounded-2xl border-2 border-[var(--pink)] bg-[var(--pink-soft)] px-3 py-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (pwa.canNativePrompt) {
+                    await pwa.triggerNativeInstall();
+                  } else {
+                    setShowInstallGuide(true);
+                  }
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs font-black text-[var(--pink-deep)]"
+              >
+                <Smartphone className="h-4 w-4 shrink-0" />
+                <span className="truncate">加到手機主畫面，離線當 App 用 ♡</span>
+              </button>
+              <button
+                type="button"
+                aria-label="關閉"
+                onClick={() => {
+                  setInstallBannerDismissed(true);
+                  try {
+                    window.sessionStorage.setItem('hide-install-banner', '1');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="shrink-0 p-1 text-[var(--muted)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {records.length > 0 && (
             <>
@@ -606,6 +655,14 @@ export const GalleryView: React.FC = () => {
       )}
 
       <TabBar active="gallery" />
+
+      {showInstallGuide && (
+        <InstallAppSheet
+          isIos={pwa.isIos}
+          isIosSafari={pwa.isIosSafari}
+          onClose={() => setShowInstallGuide(false)}
+        />
+      )}
 
       {showQuickCount && (
         <QuickCountModal
