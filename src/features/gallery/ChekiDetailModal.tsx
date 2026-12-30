@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
-import { ChekiRecord, ChekiStatus } from '../../db/chekiDb';
+import { ChekiRecord, ChekiStatus, EventRecord, chekiDb } from '../../db/chekiDb';
 import { chekiRepository } from '../../db/chekiRepository';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { getDefaultQuad } from '../../engine/homography';
@@ -49,8 +49,10 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const [status, setStatus] = useState<ChekiStatus>(record.status ?? 'have');
   const [memberName, setMemberName] = useState(record.memberName);
   const [groupName, setGroupName] = useState(record.groupName);
+  const [eventId, setEventId] = useState(record.eventId ?? '');
   const [eventName, setEventName] = useState(record.eventName);
   const [eventDate, setEventDate] = useState(record.eventDate);
+  const [eventsList, setEventsList] = useState<EventRecord[]>([]);
   const [location, setLocation] = useState(record.location);
   const [storageLocation, setStorageLocation] = useState(record.storageLocation ?? '');
   const [priceRaw, setPriceRaw] = useState(
@@ -74,6 +76,12 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
         setBackUrl(bUrl);
       }
     });
+
+    void chekiDb.events
+      .orderBy('date')
+      .reverse()
+      .toArray()
+      .then((evs) => setEventsList(evs));
 
     return () => {
       if (fUrl) URL.revokeObjectURL(fUrl);
@@ -101,6 +109,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
     await chekiRepository.updateMeta(record.id, {
       memberName: memberName.trim(),
       groupName: groupName.trim(),
+      eventId: eventId || undefined,
       eventName: eventName.trim(),
       eventDate,
       location: location.trim(),
@@ -292,11 +301,44 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                   className="input"
                 />
               </div>
+              {eventsList.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-[var(--pink-deep)]">
+                    選擇已建立嘅活動（活動月曆）
+                  </label>
+                  <select
+                    value={eventId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setEventId(id);
+                      const found = eventsList.find((ev) => ev.id === id);
+                      if (found) {
+                        setEventName(found.title);
+                        setEventDate(found.date);
+                        if (found.venue && !location.trim()) {
+                          setLocation(found.venue);
+                        }
+                      }
+                    }}
+                    className="input"
+                  >
+                    <option value="">— 唔連結 / 手打活動名稱 —</option>
+                    {eventsList.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.date} · {ev.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={eventName}
-                  onChange={(e) => setEventName(e.target.value)}
+                  onChange={(e) => {
+                    setEventName(e.target.value);
+                    setEventId('');
+                  }}
                   placeholder={t.fieldEvent}
                   className="input"
                 />

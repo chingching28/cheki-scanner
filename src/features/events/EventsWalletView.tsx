@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calculator,
   Calendar,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   Hash,
+  Images,
   Minus,
   Plus,
   Ticket,
@@ -31,12 +33,68 @@ import {
   TicketType,
   chekiDb,
 } from '../../db/chekiDb';
-import { chekiRepository } from '../../db/chekiRepository';
+import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { ChekiDetailModal } from '../gallery/ChekiDetailModal';
+import { PendingCardSheet } from '../gallery/PendingCardSheet';
 import { QuickCountModal } from '../gallery/QuickCountModal';
 import { isPendingPhoto } from '../stats/collectionMetrics';
+
+const EventChekiThumb: React.FC<{
+  item: ChekiListItem;
+  onClick: () => void;
+}> = ({ item, onClick }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  const pending = isPendingPhoto(item);
+
+  useEffect(() => {
+    if (pending || !item.thumbBlob) return;
+    const objUrl = URL.createObjectURL(item.thumbBlob);
+    setUrl(objUrl);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [pending, item.thumbBlob]);
+
+  if (pending) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex aspect-[54/86] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[var(--pink)] bg-white p-1.5 text-center"
+      >
+        <span className="pill butter text-[9.5px]">待補相</span>
+        <b className="mt-1.5 line-clamp-2 text-[11.5px] font-black text-[var(--ink)]">
+          {item.memberName || item.groupName || '拍立得'}
+        </b>
+        <span className="mt-1 inline-flex items-center gap-0.5 text-[9.5px] font-black text-[var(--pink-deep)]">
+          <Camera className="h-2.5 w-2.5" /> 補相
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col text-left active:scale-[0.98] transition"
+    >
+      <div className="thumb aspect-[54/86] w-full overflow-hidden">
+        {url && (
+          <img
+            src={url}
+            alt={item.memberName || 'cheki'}
+            className="h-full w-full bg-[var(--panel2)] object-contain"
+          />
+        )}
+      </div>
+      <p className="mt-1 truncate text-[11.5px] font-black text-[var(--ink)]">
+        {item.memberName || item.eventDate}
+      </p>
+    </button>
+  );
+};
 
 function toLocalDateStr(d: Date): string {
   const y = d.getFullYear();
@@ -96,8 +154,18 @@ export const EventsWalletView: React.FC = () => {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
-  const [chekis, setChekis] = useState<ChekiRecord[]>([]);
+  const [chekis, setChekis] = useState<ChekiListItem[]>([]);
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
+
+  // Event / Day Photo Drawer
+  const [inspectPhotos, setInspectPhotos] = useState<{
+    title: string;
+    date: string;
+    eventId?: string;
+    eventName?: string;
+  } | null>(null);
+  const [detailCheki, setDetailCheki] = useState<ChekiRecord | null>(null);
+  const [pendingCheki, setPendingCheki] = useState<ChekiRecord | null>(null);
 
   const todayStr = useMemo(() => toLocalDateStr(new Date()), []);
   const [calMonth, setCalMonth] = useState(() => {
@@ -161,7 +229,7 @@ export const EventsWalletView: React.FC = () => {
     const [evs, tks, chkList, exps, oshiList] = await Promise.all([
       chekiDb.events.orderBy('date').reverse().toArray(),
       chekiDb.tickets.orderBy('createdAt').reverse().toArray(),
-      chekiDb.chekis.toArray(),
+      chekiRepository.listAll(),
       chekiDb.expenses.orderBy('date').reverse().toArray(),
       chekiDb.oshis.orderBy('createdAt').toArray(),
     ]);
@@ -471,14 +539,46 @@ export const EventsWalletView: React.FC = () => {
   const renderEventCard = (ev: EventRecord, opts?: { muted?: boolean; hideDate?: boolean }) => {
     const cat = ev.category ?? 'live';
     const cost = expenseSumByEvent.get(ev.id) ?? 0;
+    const dayPhotoCount =
+      (completeByDate.get(ev.date) ?? 0) + (pendingByDate.get(ev.date) ?? 0);
     return (
-      <div key={ev.id} className={`${opts?.muted ? 'card' : 'card-white'} space-y-1.5`}>
+      <div
+        key={ev.id}
+        role="button"
+        tabIndex={0}
+        onClick={() =>
+          setInspectPhotos({
+            title: ev.groupName ? `${ev.groupName} · ${ev.title}` : ev.title,
+            date: ev.date,
+            eventId: ev.id,
+            eventName: ev.title,
+          })
+        }
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setInspectPhotos({
+              title: ev.groupName ? `${ev.groupName} · ${ev.title}` : ev.title,
+              date: ev.date,
+              eventId: ev.id,
+              eventName: ev.title,
+            });
+          }
+        }}
+        className={`${opts?.muted ? 'card' : 'card-white'} cursor-pointer space-y-1.5 transition active:scale-[0.99]`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-1.5">
               <span className={`pill ${EVENT_CAT_COLORS[cat]}`}>
                 {t.eventCategories[cat]}
               </span>
+              {dayPhotoCount > 0 && (
+                <span className="pill sky inline-flex items-center gap-1">
+                  <Images className="h-3 w-3" />
+                  {dayPhotoCount} 張相
+                </span>
+              )}
               {cost > 0 && <span className="pill butter">{formatMoney(cost)}</span>}
             </div>
             <b className="text-[15px] font-black text-[var(--ink)]">
@@ -488,7 +588,10 @@ export const EventsWalletView: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => void handleDeleteEvent(ev.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleDeleteEvent(ev.id);
+            }}
             className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
           >
             <Trash2 className="h-4 w-4" />
@@ -505,6 +608,16 @@ export const EventsWalletView: React.FC = () => {
       </div>
     );
   };
+
+  // Photos matching the inspected Event / Day (same eventId OR same date)
+  const inspectedPhotos = useMemo(() => {
+    if (!inspectPhotos) return [];
+    return chekis.filter(
+      (c) =>
+        (inspectPhotos.eventId && c.eventId === inspectPhotos.eventId) ||
+        c.eventDate === inspectPhotos.date,
+    );
+  }, [inspectPhotos, chekis]);
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -727,10 +840,26 @@ export const EventsWalletView: React.FC = () => {
                   </div>
 
                   {(selectedDayComplete > 0 || selectedDayPending > 0) && (
-                    <div className="rounded-2xl border-2 border-[var(--line)] bg-[var(--sky-soft)] px-3.5 py-2 text-xs font-extrabold text-[var(--sky-deep)]">
-                      呢日共 {selectedDayComplete + selectedDayPending} 張拍立得
-                      {selectedDayPending > 0 ? `（含 ${selectedDayPending} 張待補相）` : ''} ♡
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInspectPhotos({
+                          title: `${selectedDate} 全部拍立得`,
+                          date: selectedDate,
+                          eventId: selectedDayEvents[0]?.id,
+                          eventName: selectedDayEvents[0]?.title,
+                        })
+                      }
+                      className="flex w-full items-center justify-between rounded-2xl border-2 border-[var(--line)] bg-[var(--sky-soft)] px-3.5 py-2 text-left text-xs font-extrabold text-[var(--sky-deep)] active:scale-[0.99]"
+                    >
+                      <span>
+                        呢日共 {selectedDayComplete + selectedDayPending} 張拍立得
+                        {selectedDayPending > 0 ? `（含 ${selectedDayPending} 張待補相）` : ''} ♡
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-black">
+                        睇全部相 <ChevronRight className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
                   )}
 
                   {selectedDayEvents.length === 0 ? (
@@ -1123,6 +1252,89 @@ export const EventsWalletView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Event / Day Photos Sheet (tap any Live card or Day Cheki banner to view all photos on that day!) */}
+      {inspectPhotos && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <div className="min-w-0">
+                <h2 className="round truncate text-[17px] font-black text-[var(--ink)]">
+                  {inspectPhotos.title}
+                </h2>
+                <p className="text-[11px] font-semibold text-[var(--muted)]">
+                  {inspectPhotos.date} · 共 {inspectedPhotos.length} 張拍立得
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectPhotos(null)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="scroll-area flex-1 space-y-3 overflow-y-auto p-5">
+              {inspectedPhotos.length === 0 ? (
+                <div className="card flex flex-col items-center border-dashed py-6 text-center">
+                  <Mascot pose="empty" size={74} />
+                  <p className="mt-2 text-xs font-bold text-[var(--muted)]">
+                    呢場活動 / 日子暫時未有拍立得記錄
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickCountTarget({
+                        date: inspectPhotos.date,
+                        eventId: inspectPhotos.eventId,
+                        eventName: inspectPhotos.eventName,
+                      });
+                      setInspectPhotos(null);
+                    }}
+                    className="btn sm mt-3 max-w-[200px]"
+                  >
+                    <Hash className="h-4 w-4" />
+                    <span>記低呢場張數</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2.5">
+                  {inspectedPhotos.map((item) => (
+                    <EventChekiThumb
+                      key={item.id}
+                      item={item}
+                      onClick={() => {
+                        if (isPendingPhoto(item)) {
+                          setPendingCheki(item);
+                        } else {
+                          setDetailCheki(item);
+                        }
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detailCheki && (
+        <ChekiDetailModal
+          record={detailCheki}
+          onClose={() => setDetailCheki(null)}
+          onUpdated={() => void refresh()}
+        />
+      )}
+
+      {pendingCheki && (
+        <PendingCardSheet
+          record={pendingCheki}
+          onClose={() => setPendingCheki(null)}
+          onUpdated={() => void refresh()}
+        />
+      )}
 
       {/* Quick-Count Modal triggered from Calendar */}
       {quickCountTarget && (

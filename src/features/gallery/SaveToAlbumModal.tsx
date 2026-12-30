@@ -5,7 +5,13 @@ import {
   OshiSelectionValue,
   OshiSingleSelector,
 } from '../../components/OshiSingleSelector';
-import { ChekiRecord, ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
+import {
+  ChekiRecord,
+  ChekiStatus,
+  EventRecord,
+  OshiProfile,
+  chekiDb,
+} from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -32,6 +38,7 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
     memberName: '',
     groupName: '',
   });
+  const [eventId, setEventId] = useState('');
   const [eventName, setEventName] = useState('');
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [location, setLocation] = useState('');
@@ -42,6 +49,7 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   const [memo, setMemo] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [calendarEvents, setCalendarEvents] = useState<EventRecord[]>([]);
   const [recentEvents, setRecentEvents] = useState<string[]>([]);
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [allPending, setAllPending] = useState<ChekiRecord[]>([]);
@@ -52,9 +60,11 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
       chekiRepository.listAll(),
       chekiDb.oshis.orderBy('createdAt').toArray(),
       chekiRepository.listAllPending(),
-    ]).then(([all, oshiList, pendingList]) => {
+      chekiDb.events.orderBy('date').reverse().toArray(),
+    ]).then(([all, oshiList, pendingList, evList]) => {
       setOshis(oshiList);
       setAllPending(pendingList);
+      setCalendarEvents(evList);
       const eSet = new Set<string>();
       for (const item of all) {
         if (item.eventName) eSet.add(item.eventName);
@@ -102,6 +112,7 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
         {
           memberName: oshiSel.memberName,
           groupName: oshiSel.groupName,
+          eventId: eventId || undefined,
           eventName,
           eventDate,
           location,
@@ -190,6 +201,36 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             addOshiLabel={t.oshiAddBtn}
           />
 
+          {/* Pick from Calendar Events (if any) */}
+          {calendarEvents.length > 0 && (
+            <div>
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                連結活動月曆（可選）
+              </label>
+              <select
+                value={eventId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setEventId(id);
+                  const found = calendarEvents.find((ev) => ev.id === id);
+                  if (found) {
+                    setEventName(found.title);
+                    setEventDate(found.date);
+                    if (found.venue && !location.trim()) setLocation(found.venue);
+                  }
+                }}
+                className="input"
+              >
+                <option value="">— 唔連結 / 手打活動名稱 —</option>
+                {calendarEvents.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.date} · {ev.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
@@ -209,7 +250,10 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
               <input
                 type="text"
                 value={eventName}
-                onChange={(e) => setEventName(e.target.value)}
+                onChange={(e) => {
+                  setEventName(e.target.value);
+                  setEventId('');
+                }}
                 placeholder={t.fieldEventPlaceholder}
                 className="input"
               />
