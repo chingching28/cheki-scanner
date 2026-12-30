@@ -24,6 +24,7 @@ import {
   ExpenseRecord,
   OshiProfile,
   TicketRecord,
+  TicketType,
   chekiDb,
 } from '../../db/chekiDb';
 import { useT } from '../../i18n/useI18n';
@@ -53,6 +54,15 @@ const EXPENSE_CAT_LIST: ExpenseCategory[] = [
   'food',
   'other',
 ];
+
+const TICKET_TYPE_LIST: TicketType[] = ['cheki', 'point', 'video', 'other'];
+
+const TICKET_TYPE_COLORS: Record<TicketType, string> = {
+  cheki: 'pink',
+  point: 'sky',
+  video: 'butter',
+  other: 'mint',
+};
 
 const CURRENCY_OPTIONS = ['HK$', '¥', 'NT$', '$'];
 
@@ -110,6 +120,7 @@ export const EventsWalletView: React.FC = () => {
 
   // Add Ticket state
   const [showAddTicket, setShowAddTicket] = useState(false);
+  const [tkType, setTkType] = useState<TicketType>('cheki');
   const [tkTitle, setTkTitle] = useState('');
   const [tkGroup, setTkGroup] = useState('');
   const [tkUnit, setTkUnit] = useState('張');
@@ -318,20 +329,23 @@ export const EventsWalletView: React.FC = () => {
 
   const handleAddTicket = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tkTitle.trim()) return;
+    const resolvedTitle = tkTitle.trim() || t.walletTypes[tkType];
     const bal = Math.max(0, parseInt(tkBalance, 10) || 0);
     await chekiDb.tickets.put({
       id: `tk_${Date.now()}`,
       createdAt: Date.now(),
-      title: tkTitle.trim(),
+      ticketType: tkType,
+      title: resolvedTitle,
       groupName: tkGroup.trim(),
-      unit: tkUnit.trim() || '張',
+      unit: tkUnit.trim() || (tkType === 'point' ? 'pt' : '張'),
       balance: bal,
       expiresAt: tkExpires,
       history: bal > 0 ? [{ at: Date.now(), delta: bal }] : [],
     });
+    setTkType('cheki');
     setTkTitle('');
     setTkGroup('');
+    setTkUnit('張');
     setTkBalance('1');
     setTkExpires('');
     setShowAddTicket(false);
@@ -916,15 +930,15 @@ export const EventsWalletView: React.FC = () => {
               ) : (
                 tickets.map((tk) => {
                   const last = tk.history[tk.history.length - 1];
+                  const tkTypeVal: TicketType = tk.ticketType ?? 'other';
                   return (
                     <div key={tk.id} className="card-white space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <b className="text-[15px] font-black text-[var(--ink)]">
-                            {tk.groupName ? `${tk.groupName} · ` : ''}
-                            {tk.title}
-                          </b>
-                          <div className="mt-1 flex items-center gap-1.5">
+                          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                            <span className={`pill ${TICKET_TYPE_COLORS[tkTypeVal]}`}>
+                              {t.walletTypes[tkTypeVal]}
+                            </span>
                             <span className={`pill ${tk.expiresAt ? 'butter' : 'mint'}`}>
                               {tk.expiresAt
                                 ? `${tk.expiresAt} ${t.walletExpires}`
@@ -936,6 +950,10 @@ export const EventsWalletView: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          <b className="text-[15px] font-black text-[var(--ink)]">
+                            {tk.groupName ? `${tk.groupName} · ` : ''}
+                            {tk.title}
+                          </b>
                         </div>
                         <button
                           type="button"
@@ -1247,12 +1265,45 @@ export const EventsWalletView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleAddTicket} className="space-y-3 p-5">
+              {/* Selectable Ticket Type Options */}
+              <div>
+                <label className="mb-1.5 block text-[11px] font-black text-[var(--muted)]">
+                  {t.walletTypeLabel}
+                </label>
+                <div className="chips">
+                  {TICKET_TYPE_LIST.map((tp) => (
+                    <button
+                      key={tp}
+                      type="button"
+                      onClick={() => {
+                        setTkType(tp);
+                        setTkUnit(tp === 'point' ? 'pt' : '張');
+                      }}
+                      className={`chip min-h-[36px] px-3.5 py-1 text-xs ${
+                        tkType === tp ? 'on' : ''
+                      }`}
+                    >
+                      {t.walletTypes[tp]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 1-Tap Oshi / Team Quick Pick */}
+              <OshiQuickPicker
+                oshis={oshis}
+                ungroupedLabel={t.oshiUngrouped}
+                onSelect={(o) => {
+                  if (o.groupName) setTkGroup(o.groupName);
+                  else setTkGroup(o.name);
+                }}
+              />
+
               <input
                 type="text"
-                required
                 value={tkTitle}
                 onChange={(e) => setTkTitle(e.target.value)}
-                placeholder="影相特典券 / 簽名券 / 點數"
+                placeholder={t.walletTitlePlaceholder}
                 className="input"
               />
               <input

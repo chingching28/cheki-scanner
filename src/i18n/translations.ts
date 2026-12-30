@@ -272,6 +272,9 @@ export interface TranslationDict {
   walletExpires: string;
   walletNoExpiry: string;
   walletRecentLog: (delta: number) => string;
+  walletTypeLabel: string;
+  walletTypes: Record<'cheki' | 'point' | 'video' | 'other', string>;
+  walletTitlePlaceholder: string;
 
   // Memories (Stats + Timeline + Share Studio)
   memoriesTitle: string;
@@ -594,6 +597,14 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     walletExpires: '到期',
     walletNoExpiry: '無到期日',
     walletRecentLog: (d) => (d > 0 ? `上次 +${d}` : `上次 ${d}`),
+    walletTypeLabel: '特典券類型',
+    walletTypes: {
+      cheki: 'Cheki 券',
+      point: 'Point',
+      video: '影片券',
+      other: '其他',
+    },
+    walletTitlePlaceholder: '補充名稱（選填，留空會直接用上面類型）',
 
     memoriesTitle: '回憶',
     memoriesSub: '推活嘅每一日，都值得留低 ♡',
@@ -922,6 +933,14 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     walletExpires: '期限',
     walletNoExpiry: '期限なし',
     walletRecentLog: (d) => (d > 0 ? `前回 +${d}` : `前回 ${d}`),
+    walletTypeLabel: '特典券タイプ',
+    walletTypes: {
+      cheki: 'チェキ券',
+      point: 'ポイント',
+      video: '動画券',
+      other: 'その他',
+    },
+    walletTitlePlaceholder: '詳細名（任意・空欄ならタイプ名を使用）',
 
     memoriesTitle: '思い出',
     memoriesSub: '推し活の毎日をきれいに残そう ♡',
@@ -1250,6 +1269,14 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     walletExpires: 'Exp',
     walletNoExpiry: 'No expiry',
     walletRecentLog: (d) => (d > 0 ? `Last +${d}` : `Last ${d}`),
+    walletTypeLabel: 'Ticket Type',
+    walletTypes: {
+      cheki: 'Cheki Ticket',
+      point: 'Points',
+      video: 'Video Ticket',
+      other: 'Other',
+    },
+    walletTitlePlaceholder: 'Custom name (optional, defaults to type)',
 
     memoriesTitle: 'Memories',
     memoriesSub: 'Every day of oshikatsu, kept forever ♡',

@@ -3,6 +3,7 @@ import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
 
 export type ChekiStatus = 'have' | 'want' | 'dup';
 export type EventCategory = 'live' | 'cheki' | 'preorder' | 'lottery' | 'other';
+export type TicketType = 'cheki' | 'point' | 'video' | 'other';
 export type ExpenseCategory =
   | 'ticket'
   | 'cheki'
@@ -80,6 +81,7 @@ export interface TicketHistoryEntry {
 export interface TicketRecord {
   id: string;
   createdAt: number;
+  ticketType?: TicketType;
   title: string;
   groupName: string;
   unit: string;
