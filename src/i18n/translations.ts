@@ -254,6 +254,8 @@ export interface TranslationDict {
   expenseChekiCalcTitle: string;
   expenseChekiUnitLabel: string;
   expenseChekiCanTake: (n: number) => string;
+  expenseAutoChekiSection: (count: number) => string;
+  expenseAutoBadge: string;
 
   // PIN Lock
   settingPinLock: string;
@@ -467,7 +469,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldStorageLocPlaceholder: '例如：收藏冊 A · 第 12 頁',
     fieldPrice: '每張價錢',
     fieldPricePlaceholder: '例如：100（選填，可填 0）',
-    fieldPriceSyncExpense: '同時寫入「推活記帳」',
+    fieldPriceSyncExpense: '填咗價錢會自動計入「活動 → 記帳」♡',
     fieldPriceTotalHint: (count, total) => `${count} 張共 ${total}`,
     fieldStatus: '收藏狀態',
     statusHave: '已有',
@@ -575,6 +577,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     expenseChekiCalcTitle: '現場小算盤：預算仲可以影幾多張？',
     expenseChekiUnitLabel: '單張 Cheki 價錢',
     expenseChekiCanTake: (n) => `仲可以影約 ${n} 張 ♡`,
+    expenseAutoChekiSection: (n) => `拍立得收藏自動計入（${n} 張）`,
+    expenseAutoBadge: '自動計入',
 
     settingPinLock: 'App 隱私密碼鎖 (PIN)',
     pinEnabled: '已開啟',
@@ -793,7 +797,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldStorageLocPlaceholder: '例：チェキ帳 A・12ページ',
     fieldPrice: '1枚の価格',
     fieldPricePlaceholder: '例：1000（任意・0円可）',
-    fieldPriceSyncExpense: '推し活家計簿にも自動記録する',
+    fieldPriceSyncExpense: '価格を入力すると「イベント → 家計簿」に自動集計されます ♡',
     fieldPriceTotalHint: (count, total) => `${count}枚 合計 ${total}`,
     fieldStatus: 'ステータス',
     statusHave: '所持',
@@ -901,6 +905,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     expenseChekiCalcTitle: 'あと何枚チェキ撮れる？計算',
     expenseChekiUnitLabel: 'チェキ1枚の価格',
     expenseChekiCanTake: (n) => `あと約 ${n} 枚撮れます ♡`,
+    expenseAutoChekiSection: (n) => `チェキコレクションから自動集計（${n}枚）`,
+    expenseAutoBadge: '自動集計',
 
     settingPinLock: 'アプリロック (4桁PIN)',
     pinEnabled: 'ON',
@@ -1119,7 +1125,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     fieldStorageLocPlaceholder: 'e.g. Binder A · Page 12',
     fieldPrice: 'Price per Cheki',
     fieldPricePlaceholder: 'e.g. 100 (optional, 0 ok)',
-    fieldPriceSyncExpense: 'Also log to Oshi Spending',
+    fieldPriceSyncExpense: 'Prices are automatically totaled in Events → Spending ♡',
     fieldPriceTotalHint: (count, total) => `${count} Chekis · Total ${total}`,
     fieldStatus: 'Status',
     statusHave: 'Have',
@@ -1227,6 +1233,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     expenseChekiCalcTitle: 'How many more Chekis can I get?',
     expenseChekiUnitLabel: 'Price per Cheki',
     expenseChekiCanTake: (n) => `About ${n} more Chekis ♡`,
+    expenseAutoChekiSection: (n) => `Auto-calculated from Cheki Vault (${n})`,
+    expenseAutoBadge: 'Auto',
 
     settingPinLock: 'App Privacy Lock (PIN)',
     pinEnabled: 'ON',

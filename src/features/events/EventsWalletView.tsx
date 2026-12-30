@@ -17,6 +17,7 @@ import { Mascot } from '../../components/Mascot';
 import { OshiQuickPicker } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
 import {
+  ChekiRecord,
   EventCategory,
   EventRecord,
   ExpenseCategory,
@@ -68,6 +69,7 @@ export const EventsWalletView: React.FC = () => {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [chekis, setChekis] = useState<ChekiRecord[]>([]);
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [chekiCountByDate, setChekiCountByDate] = useState<Map<string, number>>(
     () => new Map(),
@@ -125,6 +127,7 @@ export const EventsWalletView: React.FC = () => {
     setEvents(evs);
     setTickets(tks);
     setExpenses(exps);
+    setChekis(chekis);
     setOshis(oshiList);
 
     const map = new Map<string, number>();
@@ -169,17 +172,35 @@ export const EventsWalletView: React.FC = () => {
     () => expenses.filter((ex) => ex.date.startsWith(monthKey)),
     [expenses, monthKey],
   );
+  const monthPricedChekis = useMemo(
+    () =>
+      chekis
+        .filter((c) => {
+          const d = c.eventDate || toLocalDateStr(new Date(c.createdAt));
+          return d.startsWith(monthKey) && typeof c.price === 'number' && c.price > 0;
+        })
+        .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || '')),
+    [chekis, monthKey],
+  );
+  const monthChekiSpent = useMemo(
+    () => monthPricedChekis.reduce((sum, c) => sum + (c.price ?? 0), 0),
+    [monthPricedChekis],
+  );
   const monthSpentTotal = useMemo(
-    () => monthExpenses.reduce((sum, ex) => sum + ex.totalAmount, 0),
-    [monthExpenses],
+    () =>
+      monthExpenses.reduce((sum, ex) => sum + ex.totalAmount, 0) + monthChekiSpent,
+    [monthExpenses, monthChekiSpent],
   );
   const monthSpentByCategory = useMemo(() => {
     const map = new Map<ExpenseCategory, number>();
     for (const ex of monthExpenses) {
       map.set(ex.category, (map.get(ex.category) ?? 0) + ex.totalAmount);
     }
+    if (monthChekiSpent > 0) {
+      map.set('cheki', (map.get('cheki') ?? 0) + monthChekiSpent);
+    }
     return map;
-  }, [monthExpenses]);
+  }, [monthExpenses, monthChekiSpent]);
 
   const calendarCells = useMemo(() => {
     const { year, month } = calMonth;
@@ -723,7 +744,7 @@ export const EventsWalletView: React.FC = () => {
                 </button>
 
                 {/* Category Breakdown Chips */}
-                {monthExpenses.length > 0 && (
+                {(monthExpenses.length > 0 || monthPricedChekis.length > 0) && (
                   <div className="flex flex-wrap gap-1.5">
                     {EXPENSE_CAT_LIST.filter((c) => (monthSpentByCategory.get(c) ?? 0) > 0).map(
                       (c) => (
@@ -761,8 +782,8 @@ export const EventsWalletView: React.FC = () => {
                 </div>
               )}
 
-              {/* Expense List */}
-              {monthExpenses.length === 0 ? (
+              {/* Expense List (Manual + Auto-calculated from Cheki Vault) */}
+              {monthExpenses.length === 0 && monthPricedChekis.length === 0 ? (
                 <div className="card flex flex-col items-center border-dashed py-7 text-center">
                   <Mascot pose="proud" size={76} />
                   <b className="mt-1.5 text-[14.5px] font-black text-[var(--ink)]">
@@ -784,44 +805,83 @@ export const EventsWalletView: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  {monthExpenses.map((ex) => (
-                    <div key={ex.id} className="card-white flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="pill pink">{t.expenseCategories[ex.category]}</span>
-                          {ex.oshiName && <span className="pill sky">{ex.oshiName}</span>}
-                        </div>
-                        <b className="block truncate text-[14.5px] font-black text-[var(--ink)]">
-                          {ex.title}
-                          {ex.quantity > 1 && (
-                            <span className="ml-1 text-xs font-bold text-[var(--muted)]">
-                              ×{ex.quantity}
-                            </span>
-                          )}
-                        </b>
-                        <p className="text-[11px] font-semibold text-[var(--muted)]">
-                          {ex.date}
-                          {ex.eventTitle ? ` · ${ex.eventTitle}` : ''}
-                        </p>
-                        {ex.note && (
-                          <p className="text-xs font-semibold text-[var(--ink)]">{ex.note}</p>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <b className="round text-[15px] font-black text-[var(--pink-deep)]">
-                          {formatMoney(ex.totalAmount)}
-                        </b>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteExpense(ex.id)}
-                          className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                <div className="space-y-3">
+                  {/* Auto-calculated Cheki spending rows */}
+                  {monthPricedChekis.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="field-label m-0">
+                        {t.expenseAutoChekiSection(monthPricedChekis.length)}
+                      </p>
+                      {monthPricedChekis.map((c) => (
+                        <div
+                          key={`chk_ex_${c.id}`}
+                          className="card flex items-start justify-between gap-2"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="pill mint">{t.expenseAutoBadge}</span>
+                              <span className="pill pink">{t.expenseCategories.cheki}</span>
+                              {c.memberName && <span className="pill sky">{c.memberName}</span>}
+                            </div>
+                            <b className="block truncate text-[14px] font-black text-[var(--ink)]">
+                              {c.groupName ? `${c.groupName} · ` : ''}
+                              {c.memberName || t.expenseCategories.cheki}
+                            </b>
+                            <p className="text-[11px] font-semibold text-[var(--muted)]">
+                              {c.eventDate}
+                              {c.eventName ? ` · ${c.eventName}` : ''}
+                            </p>
+                          </div>
+                          <b className="round shrink-0 text-[15px] font-black text-[var(--pink-deep)]">
+                            {formatMoney(c.price ?? 0)}
+                          </b>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+
+                  {/* Manual expense rows */}
+                  {monthExpenses.length > 0 && (
+                    <div className="space-y-2">
+                      {monthExpenses.map((ex) => (
+                        <div key={ex.id} className="card-white flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="pill pink">{t.expenseCategories[ex.category]}</span>
+                              {ex.oshiName && <span className="pill sky">{ex.oshiName}</span>}
+                            </div>
+                            <b className="block truncate text-[14.5px] font-black text-[var(--ink)]">
+                              {ex.title}
+                              {ex.quantity > 1 && (
+                                <span className="ml-1 text-xs font-bold text-[var(--muted)]">
+                                  ×{ex.quantity}
+                                </span>
+                              )}
+                            </b>
+                            <p className="text-[11px] font-semibold text-[var(--muted)]">
+                              {ex.date}
+                              {ex.eventTitle ? ` · ${ex.eventTitle}` : ''}
+                            </p>
+                            {ex.note && (
+                              <p className="text-xs font-semibold text-[var(--ink)]">{ex.note}</p>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1.5">
+                            <b className="round text-[15px] font-black text-[var(--pink-deep)]">
+                              {formatMoney(ex.totalAmount)}
+                            </b>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteExpense(ex.id)}
+                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -10,10 +10,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 interface SaveToAlbumModalProps {
   count: number;
   onClose: () => void;
-  onConfirm: (
-    meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
-    options?: { syncToExpense: boolean },
-  ) => Promise<void>;
+  onConfirm: (meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>) => Promise<void>;
 }
 
 export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
@@ -30,7 +27,6 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
   const [location, setLocation] = useState('');
   const [storageLocation, setStorageLocation] = useState('');
   const [priceRaw, setPriceRaw] = useState('');
-  const [syncToExpense, setSyncToExpense] = useState(true);
   const [status, setStatus] = useState<ChekiStatus>('have');
   const [tagsRaw, setTagsRaw] = useState('');
   const [memo, setMemo] = useState('');
@@ -68,22 +64,19 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
         priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw))
           ? Math.max(0, parseFloat(priceRaw))
           : undefined;
-      await onConfirm(
-        {
-          memberName,
-          groupName,
-          eventName,
-          eventDate,
-          location,
-          storageLocation,
-          price: parsedPrice,
-          status,
-          tags,
-          memo,
-          isFavorite: false,
-        },
-        { syncToExpense: Boolean(syncToExpense && parsedPrice !== undefined && parsedPrice > 0) },
-      );
+      await onConfirm({
+        memberName,
+        groupName,
+        eventName,
+        eventDate,
+        location,
+        storageLocation,
+        price: parsedPrice,
+        status,
+        tags,
+        memo,
+        isFavorite: false,
+      });
     } finally {
       setSaving(false);
     }
@@ -236,17 +229,9 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
               placeholder={t.fieldPricePlaceholder}
               className="input"
             />
-            {priceRaw.trim() !== '' && parseFloat(priceRaw) > 0 && (
-              <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--muted)]">
-                <input
-                  type="checkbox"
-                  checked={syncToExpense}
-                  onChange={(e) => setSyncToExpense(e.target.checked)}
-                  className="h-4 w-4 accent-[var(--pink-deep)]"
-                />
-                <span>{t.fieldPriceSyncExpense}</span>
-              </label>
-            )}
+            <p className="mt-1 text-[11px] font-bold text-[var(--muted)]">
+              {t.fieldPriceSyncExpense}
+            </p>
           </div>
 
           {/* Physical Storage Location & Status */}
