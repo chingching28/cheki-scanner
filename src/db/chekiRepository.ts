@@ -1,6 +1,14 @@
 import JSZip from 'jszip';
 import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
-import { ChekiRecord, ChekiStatus, chekiDb } from './chekiDb';
+import {
+  ChekiRecord,
+  ChekiStatus,
+  EventRecord,
+  ExpenseRecord,
+  OshiProfile,
+  TicketRecord,
+  chekiDb,
+} from './chekiDb';
 
 export interface ChekiMetaInput {
   eventDate: string;
@@ -166,6 +174,8 @@ export const chekiRepository = {
         chekiDb.queueDrafts,
         chekiDb.events,
         chekiDb.tickets,
+        chekiDb.oshis,
+        chekiDb.expenses,
       ],
       async () => {
         await Promise.all([
@@ -175,6 +185,8 @@ export const chekiRepository = {
           chekiDb.queueDrafts.clear(),
           chekiDb.events.clear(),
           chekiDb.tickets.clear(),
+          chekiDb.oshis.clear(),
+          chekiDb.expenses.clear(),
         ]);
       },
     );
@@ -201,15 +213,25 @@ export const chekiRepository = {
 
   async exportBackupZip(): Promise<Blob> {
     const zip = new JSZip();
-    const records = await chekiDb.chekis.toArray();
+    const [records, oshis, events, tickets, expenses] = await Promise.all([
+      chekiDb.chekis.toArray(),
+      chekiDb.oshis.toArray(),
+      chekiDb.events.toArray(),
+      chekiDb.tickets.toArray(),
+      chekiDb.expenses.toArray(),
+    ]);
     zip.file(
       'manifest.json',
       JSON.stringify(
         {
-          version: 1,
+          version: 2,
           exportedAt: new Date().toISOString(),
           count: records.length,
           records,
+          oshis,
+          events,
+          tickets,
+          expenses,
         },
         null,
         2
@@ -238,7 +260,11 @@ export const chekiRepository = {
     }
 
     const parsed = JSON.parse(await manifestFile.async('string')) as {
-      records: ChekiRecord[];
+      records?: ChekiRecord[];
+      oshis?: OshiProfile[];
+      events?: EventRecord[];
+      tickets?: TicketRecord[];
+      expenses?: ExpenseRecord[];
     };
     const records = parsed.records ?? [];
     let imported = 0;
@@ -257,6 +283,19 @@ export const chekiRepository = {
         await chekiDb.images.put({ id: rec.id, frontBlob, backBlob });
       });
       imported++;
+    }
+
+    if (parsed.oshis?.length) {
+      await chekiDb.oshis.bulkPut(parsed.oshis);
+    }
+    if (parsed.events?.length) {
+      await chekiDb.events.bulkPut(parsed.events);
+    }
+    if (parsed.tickets?.length) {
+      await chekiDb.tickets.bulkPut(parsed.tickets);
+    }
+    if (parsed.expenses?.length) {
+      await chekiDb.expenses.bulkPut(parsed.expenses);
     }
 
     return imported;

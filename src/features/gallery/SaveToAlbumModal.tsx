@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
-import { ChekiStatus } from '../../db/chekiDb';
+import { ChekiStatus, OshiProfile, chekiDb } from '../../db/chekiDb';
 import { ChekiMetaInput, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 
@@ -30,18 +30,22 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
 
   const [recentMembers, setRecentMembers] = useState<string[]>([]);
   const [recentEvents, setRecentEvents] = useState<string[]>([]);
+  const [oshis, setOshis] = useState<OshiProfile[]>([]);
 
   useEffect(() => {
-    void chekiRepository.listAll().then((all) => {
-      const mSet = new Set<string>();
-      const eSet = new Set<string>();
-      for (const item of all) {
-        if (item.memberName) mSet.add(item.memberName);
-        if (item.eventName) eSet.add(item.eventName);
-      }
-      setRecentMembers(Array.from(mSet).slice(0, 6));
-      setRecentEvents(Array.from(eSet).slice(0, 5));
-    });
+    void Promise.all([chekiRepository.listAll(), chekiDb.oshis.orderBy('createdAt').toArray()]).then(
+      ([all, oshiList]) => {
+        setOshis(oshiList);
+        const mSet = new Set<string>();
+        const eSet = new Set<string>();
+        for (const item of all) {
+          if (item.memberName) mSet.add(item.memberName);
+          if (item.eventName) eSet.add(item.eventName);
+        }
+        setRecentMembers(Array.from(mSet).slice(0, 6));
+        setRecentEvents(Array.from(eSet).slice(0, 5));
+      },
+    );
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,6 +90,39 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             <Mascot pose="guide" size={50} />
             <div className="bubble tail-left text-[12px]">{t.saveModalBubble}</div>
           </div>
+
+          {/* 1-Tap Oshi Profile Quick Pick */}
+          {oshis.length > 0 && (
+            <div>
+              <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                {t.oshiQuickPickLabel}
+              </label>
+              <div className="chips">
+                {oshis.map((oshi) => {
+                  const active = memberName === oshi.name;
+                  return (
+                    <button
+                      key={oshi.id}
+                      type="button"
+                      onClick={() => {
+                        setMemberName(oshi.name);
+                        if (oshi.groupName) setGroupName(oshi.groupName);
+                      }}
+                      className={`chip min-h-[34px] gap-1.5 px-3 py-1 text-xs ${
+                        active ? 'on' : ''
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ background: oshi.color }}
+                      />
+                      <span>{oshi.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Member + Quick Chips */}
           <div>

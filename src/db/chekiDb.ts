@@ -2,6 +2,15 @@ import Dexie, { Table } from 'dexie';
 import { CropMode, InstaxFormatId } from '../constants/instaxFormats';
 
 export type ChekiStatus = 'have' | 'want' | 'dup';
+export type EventCategory = 'live' | 'cheki' | 'preorder' | 'lottery' | 'other';
+export type ExpenseCategory =
+  | 'ticket'
+  | 'cheki'
+  | 'goods'
+  | 'transport'
+  | 'hotel'
+  | 'food'
+  | 'other';
 
 export interface ChekiRecord {
   id: string;
@@ -56,6 +65,8 @@ export interface EventRecord {
   venue: string;
   note: string;
   status: 'upcoming' | 'done';
+  category?: EventCategory;
+  oshiId?: string;
 }
 
 export interface TicketHistoryEntry {
@@ -76,6 +87,34 @@ export interface TicketRecord {
   history: TicketHistoryEntry[];
 }
 
+export interface OshiProfile {
+  id: string;
+  createdAt: number;
+  name: string;
+  groupName: string;
+  color: string;
+  birthday?: string;
+  sinceDate?: string;
+  note?: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  createdAt: number;
+  /** YYYY-MM-DD */
+  date: string;
+  category: ExpenseCategory;
+  title: string;
+  unitPrice: number;
+  quantity: number;
+  totalAmount: number;
+  oshiId?: string;
+  oshiName?: string;
+  eventId?: string;
+  eventTitle?: string;
+  note?: string;
+}
+
 class ChekiDatabase extends Dexie {
   chekis!: Table<ChekiRecord, string>;
   thumbs!: Table<ChekiThumbRow, string>;
@@ -83,6 +122,8 @@ class ChekiDatabase extends Dexie {
   queueDrafts!: Table<QueueDraftRow, string>;
   events!: Table<EventRecord, string>;
   tickets!: Table<TicketRecord, string>;
+  oshis!: Table<OshiProfile, string>;
+  expenses!: Table<ExpenseRecord, string>;
 
   constructor() {
     super('ChekiScanDB');
@@ -99,6 +140,17 @@ class ChekiDatabase extends Dexie {
       queueDrafts: 'id, createdAt',
       events: 'id, date, status, createdAt',
       tickets: 'id, expiresAt, createdAt',
+    });
+    this.version(3).stores({
+      chekis:
+        'id, createdAt, eventDate, memberName, groupName, eventName, status, isFavorite, *tags',
+      thumbs: 'id',
+      images: 'id',
+      queueDrafts: 'id, createdAt',
+      events: 'id, date, status, category, oshiId, createdAt',
+      tickets: 'id, expiresAt, createdAt',
+      oshis: 'id, createdAt, name',
+      expenses: 'id, date, category, oshiId, eventId, createdAt',
     });
   }
 }

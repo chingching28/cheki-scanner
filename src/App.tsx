@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import { PinLockOverlay } from './components/PinLockOverlay';
 import { CameraView } from './features/camera/CameraView';
 import { ScanEntryView } from './features/camera/ScanEntryView';
 import { CornerOverlay } from './features/editor/CornerOverlay';
@@ -24,6 +25,15 @@ export const App: React.FC = () => {
   const onboarded = useSettingsStore((s) => s.onboarded);
   const mascotMode = useSettingsStore((s) => s.mascotMode);
   const theme = useSettingsStore((s) => s.theme);
+  const pinCode = useSettingsStore((s) => s.pinCode);
+
+  const [unlocked, setUnlocked] = useState(() => pinCode.length !== 4);
+
+  useEffect(() => {
+    if (pinCode.length !== 4) {
+      setUnlocked(true);
+    }
+  }, [pinCode]);
 
   useEffect(() => {
     // Apply persisted mascot visibility mode & Oshi color theme
@@ -75,6 +85,10 @@ export const App: React.FC = () => {
       {screen === 'queue' && <QueueView />}
       {screen === 'memories' && <StatsView />}
       {screen === 'me' && <MeView />}
+
+      {!unlocked && pinCode.length === 4 && (
+        <PinLockOverlay expectedPin={pinCode} onUnlock={() => setUnlocked(true)} />
+      )}
     </main>
   );
 };

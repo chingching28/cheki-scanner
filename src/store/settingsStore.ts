@@ -13,6 +13,19 @@ export const THEME_OPTIONS: Array<{ id: ThemeId; swatch: string; metaColor: stri
   { id: 'dark', swatch: '#151c32', metaColor: '#0b1020' },
 ];
 
+export const OSHI_COLOR_PRESETS = [
+  '#ff7aa8',
+  '#f43f5e',
+  '#fb923c',
+  '#eab308',
+  '#3bc4a2',
+  '#56b4f5',
+  '#6366f1',
+  '#a78bfa',
+  '#ec4899',
+  '#64748b',
+];
+
 const KEY = 'chekiscan-settings-v1';
 
 interface PersistedSettings {
@@ -20,6 +33,12 @@ interface PersistedSettings {
   mascotMode: MascotMode;
   theme: ThemeId;
   onboarded: boolean;
+  /** Empty string = PIN lock disabled; 4 digits = enabled */
+  pinCode: string;
+  /** Private expense tracker defaults */
+  hideAmounts: boolean;
+  monthlyBudget: number;
+  currencySymbol: string;
 }
 
 function load(): PersistedSettings {
@@ -28,6 +47,10 @@ function load(): PersistedSettings {
     mascotMode: 'normal',
     theme: 'pink',
     onboarded: false,
+    pinCode: '',
+    hideAmounts: true,
+    monthlyBudget: 0,
+    currencySymbol: 'HK$',
   };
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -70,12 +93,34 @@ interface SettingsState extends PersistedSettings {
   setMascotMode: (m: MascotMode) => void;
   setTheme: (t: ThemeId) => void;
   setOnboarded: (v: boolean) => void;
+  setPinCode: (pin: string) => void;
+  setHideAmounts: (v: boolean) => void;
+  setMonthlyBudget: (v: number) => void;
+  setCurrencySymbol: (sym: string) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const persist = () => {
-    const { autoCapture, mascotMode, theme, onboarded } = get();
-    save({ autoCapture, mascotMode, theme, onboarded });
+    const {
+      autoCapture,
+      mascotMode,
+      theme,
+      onboarded,
+      pinCode,
+      hideAmounts,
+      monthlyBudget,
+      currencySymbol,
+    } = get();
+    save({
+      autoCapture,
+      mascotMode,
+      theme,
+      onboarded,
+      pinCode,
+      hideAmounts,
+      monthlyBudget,
+      currencySymbol,
+    });
   };
   return {
     ...load(),
@@ -95,6 +140,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setOnboarded: (onboarded) => {
       set({ onboarded });
+      persist();
+    },
+    setPinCode: (pinCode) => {
+      set({ pinCode });
+      persist();
+    },
+    setHideAmounts: (hideAmounts) => {
+      set({ hideAmounts });
+      persist();
+    },
+    setMonthlyBudget: (monthlyBudget) => {
+      set({ monthlyBudget: Math.max(0, monthlyBudget) });
+      persist();
+    },
+    setCurrencySymbol: (currencySymbol) => {
+      set({ currencySymbol: currencySymbol || 'HK$' });
       persist();
     },
   };

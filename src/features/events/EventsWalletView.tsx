@@ -1,18 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Calculator,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   Minus,
   Plus,
   Ticket,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
-import { EventRecord, TicketRecord, chekiDb } from '../../db/chekiDb';
+import {
+  EventCategory,
+  EventRecord,
+  ExpenseCategory,
+  ExpenseRecord,
+  OshiProfile,
+  TicketRecord,
+  chekiDb,
+} from '../../db/chekiDb';
 import { useT } from '../../i18n/useI18n';
+import { useSettingsStore } from '../../store/settingsStore';
 
 function toLocalDateStr(d: Date): string {
   const y = d.getFullYear();
@@ -21,11 +34,40 @@ function toLocalDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+const EVENT_CAT_COLORS: Record<EventCategory, string> = {
+  live: 'pink',
+  cheki: 'sky',
+  preorder: 'butter',
+  lottery: 'mint',
+  other: '',
+};
+
+const EXPENSE_CAT_LIST: ExpenseCategory[] = [
+  'ticket',
+  'cheki',
+  'goods',
+  'transport',
+  'hotel',
+  'food',
+  'other',
+];
+
+const CURRENCY_OPTIONS = ['HK$', '¥', 'NT$', '$'];
+
 export const EventsWalletView: React.FC = () => {
   const { t } = useT();
-  const [subTab, setSubTab] = useState<'events' | 'wallet'>('events');
+  const hideAmounts = useSettingsStore((s) => s.hideAmounts);
+  const setHideAmounts = useSettingsStore((s) => s.setHideAmounts);
+  const monthlyBudget = useSettingsStore((s) => s.monthlyBudget);
+  const setMonthlyBudget = useSettingsStore((s) => s.setMonthlyBudget);
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
+  const setCurrencySymbol = useSettingsStore((s) => s.setCurrencySymbol);
+
+  const [subTab, setSubTab] = useState<'events' | 'expense' | 'wallet'>('events');
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [chekiCountByDate, setChekiCountByDate] = useState<Map<string, number>>(
     () => new Map(),
   );
@@ -37,13 +79,33 @@ export const EventsWalletView: React.FC = () => {
   });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
+  // Add Event state
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [evTitle, setEvTitle] = useState('');
   const [evGroup, setEvGroup] = useState('');
   const [evDate, setEvDate] = useState(todayStr);
   const [evVenue, setEvVenue] = useState('');
   const [evNote, setEvNote] = useState('');
+  const [evCategory, setEvCategory] = useState<EventCategory>('live');
+  const [evOshiId, setEvOshiId] = useState<string>('');
 
+  // Add Expense state
+  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [exCat, setExCat] = useState<ExpenseCategory>('cheki');
+  const [exTitle, setExTitle] = useState('');
+  const [exDate, setExDate] = useState(todayStr);
+  const [exUnitPrice, setExUnitPrice] = useState('');
+  const [exQty, setExQty] = useState('1');
+  const [exOshiId, setExOshiId] = useState('');
+  const [exEventId, setExEventId] = useState('');
+  const [exNote, setExNote] = useState('');
+
+  // Budget & Cheki calculator state
+  const [showBudgetSheet, setShowBudgetSheet] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState(String(monthlyBudget || ''));
+  const [chekiUnitCalc, setChekiUnitCalc] = useState('100');
+
+  // Add Ticket state
   const [showAddTicket, setShowAddTicket] = useState(false);
   const [tkTitle, setTkTitle] = useState('');
   const [tkGroup, setTkGroup] = useState('');
@@ -52,13 +114,17 @@ export const EventsWalletView: React.FC = () => {
   const [tkExpires, setTkExpires] = useState('');
 
   const refresh = useCallback(async () => {
-    const [evs, tks, chekis] = await Promise.all([
+    const [evs, tks, chekis, exps, oshiList] = await Promise.all([
       chekiDb.events.orderBy('date').reverse().toArray(),
       chekiDb.tickets.orderBy('createdAt').reverse().toArray(),
       chekiDb.chekis.toArray(),
+      chekiDb.expenses.orderBy('date').reverse().toArray(),
+      chekiDb.oshis.orderBy('createdAt').toArray(),
     ]);
     setEvents(evs);
     setTickets(tks);
+    setExpenses(exps);
+    setOshis(oshiList);
 
     const map = new Map<string, number>();
     for (const c of chekis) {
@@ -72,6 +138,11 @@ export const EventsWalletView: React.FC = () => {
     void refresh();
   }, [refresh]);
 
+  const formatMoney = (amount: number) => {
+    if (hideAmounts) return `${currencySymbol} ****`;
+    return `${currencySymbol} ${amount.toLocaleString()}`;
+  };
+
   const eventsByDate = useMemo(() => {
     const map = new Map<string, EventRecord[]>();
     for (const ev of events) {
@@ -81,6 +152,33 @@ export const EventsWalletView: React.FC = () => {
     }
     return map;
   }, [events]);
+
+  const expenseSumByEvent = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const ex of expenses) {
+      if (ex.eventId) {
+        map.set(ex.eventId, (map.get(ex.eventId) ?? 0) + ex.totalAmount);
+      }
+    }
+    return map;
+  }, [expenses]);
+
+  const monthKey = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}`;
+  const monthExpenses = useMemo(
+    () => expenses.filter((ex) => ex.date.startsWith(monthKey)),
+    [expenses, monthKey],
+  );
+  const monthSpentTotal = useMemo(
+    () => monthExpenses.reduce((sum, ex) => sum + ex.totalAmount, 0),
+    [monthExpenses],
+  );
+  const monthSpentByCategory = useMemo(() => {
+    const map = new Map<ExpenseCategory, number>();
+    for (const ex of monthExpenses) {
+      map.set(ex.category, (map.get(ex.category) ?? 0) + ex.totalAmount);
+    }
+    return map;
+  }, [monthExpenses]);
 
   const calendarCells = useMemo(() => {
     const { year, month } = calMonth;
@@ -131,14 +229,16 @@ export const EventsWalletView: React.FC = () => {
       date: evDate,
       venue: evVenue.trim(),
       note: evNote.trim(),
+      category: evCategory,
+      oshiId: evOshiId || undefined,
       status: evDate >= todayStr ? 'upcoming' : 'done',
     });
     setEvTitle('');
     setEvGroup('');
     setEvVenue('');
     setEvNote('');
+    setEvOshiId('');
     setShowAddEvent(false);
-    // Focus the month & day of the newly added event
     const parts = evDate.split('-').map(Number);
     if (parts.length === 3 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
       setCalMonth({ year: parts[0], month: parts[1] - 1 });
@@ -150,6 +250,48 @@ export const EventsWalletView: React.FC = () => {
   const handleDeleteEvent = async (id: string) => {
     await chekiDb.events.delete(id);
     await refresh();
+  };
+
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const unit = Math.max(0, parseFloat(exUnitPrice) || 0);
+    const qty = Math.max(1, parseInt(exQty, 10) || 1);
+    const total = Math.round(unit * qty * 100) / 100;
+    const oshi = oshis.find((o) => o.id === exOshiId);
+    const linkedEv = events.find((ev) => ev.id === exEventId);
+
+    await chekiDb.expenses.put({
+      id: `ex_${Date.now()}`,
+      createdAt: Date.now(),
+      date: exDate,
+      category: exCat,
+      title: exTitle.trim() || t.expenseCategories[exCat],
+      unitPrice: unit,
+      quantity: qty,
+      totalAmount: total,
+      oshiId: oshi?.id,
+      oshiName: oshi?.name,
+      eventId: linkedEv?.id,
+      eventTitle: linkedEv?.title,
+      note: exNote.trim() || undefined,
+    });
+    setExTitle('');
+    setExUnitPrice('');
+    setExQty('1');
+    setExNote('');
+    setShowAddExpense(false);
+    await refresh();
+  };
+
+  const handleDeleteExpense = async (id: string) => {
+    await chekiDb.expenses.delete(id);
+    await refresh();
+  };
+
+  const handleSaveBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    setMonthlyBudget(Math.max(0, parseFloat(budgetDraft) || 0));
+    setShowBudgetSheet(false);
   };
 
   const handleAddTicket = async (e: React.FormEvent) => {
@@ -194,6 +336,47 @@ export const EventsWalletView: React.FC = () => {
   const selectedDayEvents = selectedDate ? (eventsByDate.get(selectedDate) ?? []) : [];
   const selectedDayChekis = selectedDate ? (chekiCountByDate.get(selectedDate) ?? 0) : 0;
 
+  const remainingBudget = monthlyBudget > 0 ? monthlyBudget - monthSpentTotal : 0;
+  const chekiUnitNum = Math.max(1, parseFloat(chekiUnitCalc) || 100);
+  const canTakeChekis = remainingBudget > 0 ? Math.floor(remainingBudget / chekiUnitNum) : 0;
+
+  const renderEventCard = (ev: EventRecord, muted = false) => {
+    const cat = ev.category ?? 'live';
+    const cost = expenseSumByEvent.get(ev.id) ?? 0;
+    return (
+      <div key={ev.id} className={`${muted ? 'card' : 'card-white'} space-y-1.5`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="mb-1 flex flex-wrap items-center gap-1.5">
+              <span className={`pill ${EVENT_CAT_COLORS[cat]}`}>
+                {t.eventCategories[cat]}
+              </span>
+              {cost > 0 && (
+                <span className="pill butter">{formatMoney(cost)}</span>
+              )}
+            </div>
+            <b className="text-[15px] font-black text-[var(--ink)]">
+              {ev.groupName ? `${ev.groupName} · ` : ''}
+              {ev.title}
+            </b>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleDeleteEvent(ev.id)}
+            className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="text-xs font-semibold text-[var(--muted)]">
+          {ev.date}
+          {ev.venue ? ` · ${ev.venue}` : ''}
+        </p>
+        {ev.note && <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>}
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-full w-full flex-col">
       <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-3">
@@ -206,17 +389,29 @@ export const EventsWalletView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() =>
-                subTab === 'events' ? openAddEventForDate() : setShowAddTicket(true)
+              onClick={() => {
+                if (subTab === 'events') openAddEventForDate();
+                else if (subTab === 'expense') {
+                  setExDate(todayStr);
+                  setShowAddExpense(true);
+                } else {
+                  setShowAddTicket(true);
+                }
+              }}
+              aria-label={
+                subTab === 'events'
+                  ? t.eventsAddBtn
+                  : subTab === 'expense'
+                    ? t.expenseAddBtn
+                    : t.walletAddBtn
               }
-              aria-label={subTab === 'events' ? t.eventsAddBtn : t.walletAddBtn}
               className="iconbtn"
             >
               <Plus className="h-5 w-5" />
             </button>
           </div>
 
-          {/* Sub-tabs: Calendar vs Ticket Wallet */}
+          {/* 3 Sub-tabs: Calendar | Private Spending | Ticket Wallet */}
           <div className="seg">
             <button
               type="button"
@@ -225,6 +420,14 @@ export const EventsWalletView: React.FC = () => {
             >
               <Calendar className="h-3.5 w-3.5" />
               <span>{t.eventsTabList}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('expense')}
+              className={subTab === 'expense' ? 'on' : ''}
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              <span>{t.eventsTabExpense}</span>
             </button>
             <button
               type="button"
@@ -238,7 +441,8 @@ export const EventsWalletView: React.FC = () => {
             </button>
           </div>
 
-          {subTab === 'events' ? (
+          {/* TAB 1: CALENDAR */}
+          {subTab === 'events' && (
             <div className="space-y-3.5">
               {/* Monthly Calendar Card (always visible directly) */}
               <div className="card-white space-y-2.5 p-3.5">
@@ -383,30 +587,7 @@ export const EventsWalletView: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    selectedDayEvents.map((ev) => (
-                      <div key={ev.id} className="card-white space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <b className="text-[15px] font-black text-[var(--ink)]">
-                            {ev.groupName ? `${ev.groupName} · ` : ''}
-                            {ev.title}
-                          </b>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteEvent(ev.id)}
-                            className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                        <p className="text-xs font-semibold text-[var(--muted)]">
-                          {ev.date}
-                          {ev.venue ? ` · ${ev.venue}` : ''}
-                        </p>
-                        {ev.note && (
-                          <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
-                        )}
-                      </div>
-                    ))
+                    selectedDayEvents.map((ev) => renderEventCard(ev))
                   )}
                 </div>
               ) : events.length === 0 ? (
@@ -432,66 +613,221 @@ export const EventsWalletView: React.FC = () => {
                   {upcomingEvents.length > 0 && (
                     <div className="space-y-2.5">
                       <p className="field-label m-0">{t.eventsUpcoming}</p>
-                      {upcomingEvents.map((ev) => (
-                        <div key={ev.id} className="card-white space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <b className="text-[15px] font-black text-[var(--ink)]">
-                              {ev.groupName ? `${ev.groupName} · ` : ''}
-                              {ev.title}
-                            </b>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteEvent(ev.id)}
-                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                          <p className="text-xs font-semibold text-[var(--muted)]">
-                            {ev.date}
-                            {ev.venue ? ` · ${ev.venue}` : ''}
-                          </p>
-                          {ev.note && (
-                            <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
-                          )}
-                        </div>
-                      ))}
+                      {upcomingEvents.map((ev) => renderEventCard(ev))}
                     </div>
                   )}
 
                   {pastEvents.length > 0 && (
                     <div className="space-y-2.5">
                       <p className="field-label m-0">{t.eventsPast}</p>
-                      {pastEvents.map((ev) => (
-                        <div key={ev.id} className="card space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <b className="text-[14.5px] font-black text-[var(--ink)]">
-                              {ev.groupName ? `${ev.groupName} · ` : ''}
-                              {ev.title}
-                            </b>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteEvent(ev.id)}
-                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                          <p className="text-xs font-semibold text-[var(--muted)]">
-                            {ev.date}
-                            {ev.venue ? ` · ${ev.venue}` : ''}
-                          </p>
-                          {ev.note && (
-                            <p className="text-xs font-semibold text-[var(--ink)]">{ev.note}</p>
-                          )}
-                        </div>
-                      ))}
+                      {pastEvents.map((ev) => renderEventCard(ev, true))}
                     </div>
                   )}
                 </div>
               )}
             </div>
-          ) : (
+          )}
+
+          {/* TAB 2: PRIVATE EXPENSE & BUDGET TRACKER */}
+          {subTab === 'expense' && (
+            <div className="space-y-3.5">
+              {/* Month Switcher + Privacy Eye Toggle */}
+              <div className="card-white space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    className="iconbtn"
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <span className="round text-[16px] font-black text-[var(--ink)]">
+                    {calMonth.year} / {String(calMonth.month + 1).padStart(2, '0')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    className="iconbtn"
+                    aria-label="Next month"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-[var(--muted)]">
+                      {t.expenseMonthSpent}
+                    </span>
+                    <div className="round mt-0.5 text-[28px] font-black leading-tight text-[var(--ink)]">
+                      {formatMoney(monthSpentTotal)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHideAmounts(!hideAmounts)}
+                    className="chip min-h-[34px] px-3 py-1 text-xs"
+                  >
+                    {hideAmounts ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{t.expenseShowToggle}</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" />
+                        <span>{t.expenseHideToggle}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Monthly Budget Bar */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBudgetDraft(monthlyBudget ? String(monthlyBudget) : '');
+                    setShowBudgetSheet(true);
+                  }}
+                  className="w-full rounded-2xl border-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-3.5 py-2.5 text-left transition active:scale-[0.99]"
+                >
+                  <div className="flex items-center justify-between text-xs font-black">
+                    <span className="text-[var(--muted)]">{t.expenseBudgetLabel}</span>
+                    <span className="text-[var(--pink-deep)]">
+                      {monthlyBudget > 0 ? formatMoney(monthlyBudget) : t.expenseBudgetUnset}
+                    </span>
+                  </div>
+                  {monthlyBudget > 0 && (
+                    <>
+                      <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.round((monthSpentTotal / monthlyBudget) * 100))}%`,
+                            background:
+                              monthSpentTotal > monthlyBudget
+                                ? '#e2446d'
+                                : 'var(--pink)',
+                          }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[11px] font-bold text-[var(--muted)]">
+                        {remainingBudget >= 0
+                          ? t.expenseBudgetRemaining(formatMoney(remainingBudget))
+                          : t.expenseBudgetOver(formatMoney(Math.abs(remainingBudget)))}
+                      </p>
+                    </>
+                  )}
+                </button>
+
+                {/* Category Breakdown Chips */}
+                {monthExpenses.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {EXPENSE_CAT_LIST.filter((c) => (monthSpentByCategory.get(c) ?? 0) > 0).map(
+                      (c) => (
+                        <span key={c} className="pill pink">
+                          {t.expenseCategories[c]} · {formatMoney(monthSpentByCategory.get(c) ?? 0)}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Venue "How many more Chekis?" Calculator */}
+              {monthlyBudget > 0 && (
+                <div className="card space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-black text-[var(--ink)]">
+                    <Calculator className="h-4 w-4 text-[var(--pink-deep)]" />
+                    <span>{t.expenseChekiCalcTitle}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-bold text-[var(--muted)]">
+                      {t.expenseChekiUnitLabel} ({currencySymbol})
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={chekiUnitCalc}
+                      onChange={(e) => setChekiUnitCalc(e.target.value)}
+                      className="input w-24 py-1.5 text-center text-xs"
+                    />
+                    <span className="ml-auto rounded-full bg-[var(--pink-soft)] px-3 py-1 text-xs font-black text-[var(--pink-deep)]">
+                      {hideAmounts ? '****' : t.expenseChekiCanTake(canTakeChekis)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Expense List */}
+              {monthExpenses.length === 0 ? (
+                <div className="card flex flex-col items-center border-dashed py-7 text-center">
+                  <Mascot pose="proud" size={76} />
+                  <b className="mt-1.5 text-[14.5px] font-black text-[var(--ink)]">
+                    {t.expenseEmptyTitle}
+                  </b>
+                  <p className="mt-1 max-w-xs text-xs font-semibold text-[var(--muted)]">
+                    {t.expenseEmptyDesc}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExDate(todayStr);
+                      setShowAddExpense(true);
+                    }}
+                    className="btn sm mt-3.5 max-w-[200px]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{t.expenseAddBtn}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {monthExpenses.map((ex) => (
+                    <div key={ex.id} className="card-white flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="pill pink">{t.expenseCategories[ex.category]}</span>
+                          {ex.oshiName && <span className="pill sky">{ex.oshiName}</span>}
+                        </div>
+                        <b className="block truncate text-[14.5px] font-black text-[var(--ink)]">
+                          {ex.title}
+                          {ex.quantity > 1 && (
+                            <span className="ml-1 text-xs font-bold text-[var(--muted)]">
+                              ×{ex.quantity}
+                            </span>
+                          )}
+                        </b>
+                        <p className="text-[11px] font-semibold text-[var(--muted)]">
+                          {ex.date}
+                          {ex.eventTitle ? ` · ${ex.eventTitle}` : ''}
+                        </p>
+                        {ex.note && (
+                          <p className="text-xs font-semibold text-[var(--ink)]">{ex.note}</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <b className="round text-[15px] font-black text-[var(--pink-deep)]">
+                          {formatMoney(ex.totalAmount)}
+                        </b>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteExpense(ex.id)}
+                          className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: TICKET WALLET */}
+          {subTab === 'wallet' && (
             <div className="space-y-3">
               <div className="mascot-row">
                 <Mascot pose="proud" size={54} />
@@ -600,6 +936,49 @@ export const EventsWalletView: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleAddEvent} className="space-y-3 p-5">
+              {/* Event Category Chips */}
+              <div className="chips">
+                {(['live', 'cheki', 'preorder', 'lottery', 'other'] as EventCategory[]).map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setEvCategory(cat)}
+                      className={`chip min-h-[34px] px-3 py-1 text-xs ${
+                        evCategory === cat ? 'on' : ''
+                      }`}
+                    >
+                      {t.eventCategories[cat]}
+                    </button>
+                  ),
+                )}
+              </div>
+
+              {/* 1-Tap Oshi Quick Pick */}
+              {oshis.length > 0 && (
+                <div className="chips">
+                  {oshis.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => {
+                        setEvOshiId(o.id);
+                        if (o.groupName) setEvGroup(o.groupName);
+                      }}
+                      className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
+                        evOshiId === o.id ? 'on' : ''
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ background: o.color }}
+                      />
+                      <span>{o.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <input
                 type="text"
                 required
@@ -635,6 +1014,179 @@ export const EventsWalletView: React.FC = () => {
                 value={evNote}
                 onChange={(e) => setEvNote(e.target.value)}
                 placeholder={t.fieldMemoPlaceholder}
+                className="input"
+              />
+              <button type="submit" className="btn sm">
+                {t.btnSaveChanges}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Expense Sheet */}
+      {showAddExpense && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                {t.expenseAddBtn}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAddExpense(false)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddExpense} className="space-y-3 p-5">
+              <div className="chips">
+                {EXPENSE_CAT_LIST.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setExCat(c)}
+                    className={`chip min-h-[34px] px-3 py-1 text-xs ${exCat === c ? 'on' : ''}`}
+                  >
+                    {t.expenseCategories[c]}
+                  </button>
+                ))}
+              </div>
+
+              {oshis.length > 0 && (
+                <div className="chips">
+                  {oshis.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setExOshiId((prev) => (prev === o.id ? '' : o.id))}
+                      className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
+                        exOshiId === o.id ? 'on' : ''
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ background: o.color }}
+                      />
+                      <span>{o.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <input
+                type="text"
+                value={exTitle}
+                onChange={(e) => setExTitle(e.target.value)}
+                placeholder={t.expenseCategories[exCat]}
+                className="input"
+              />
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                    {t.expenseUnitPrice} ({currencySymbol})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={exUnitPrice}
+                    onChange={(e) => setExUnitPrice(e.target.value)}
+                    placeholder="0"
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                    {t.expenseQuantity}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={exQty}
+                    onChange={(e) => setExQty(e.target.value)}
+                    className="input"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={exDate}
+                  onChange={(e) => setExDate(e.target.value)}
+                  className="input"
+                />
+                <select
+                  value={exEventId}
+                  onChange={(e) => setExEventId(e.target.value)}
+                  className="input"
+                >
+                  <option value="">{t.expenseNoEvent}</option>
+                  {events.slice(0, 20).map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.date} {ev.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <input
+                type="text"
+                value={exNote}
+                onChange={(e) => setExNote(e.target.value)}
+                placeholder={t.fieldMemoPlaceholder}
+                className="input"
+              />
+
+              <button type="submit" className="btn sm">
+                {t.btnSaveChanges}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Set Monthly Budget & Currency Sheet */}
+      {showBudgetSheet && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                {t.expenseBudgetLabel}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowBudgetSheet(false)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveBudget} className="space-y-3.5 p-5">
+              <div className="chips">
+                {CURRENCY_OPTIONS.map((sym) => (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => setCurrencySymbol(sym)}
+                    className={`chip min-h-[34px] px-3.5 py-1 text-xs ${
+                      currencySymbol === sym ? 'on' : ''
+                    }`}
+                  >
+                    {sym}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={0}
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+                placeholder="3000"
                 className="input"
               />
               <button type="submit" className="btn sm">

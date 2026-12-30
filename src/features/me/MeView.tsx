@@ -6,8 +6,11 @@ import {
   Download,
   Globe,
   HardDrive,
+  Heart,
   Loader2,
+  Lock,
   Palette,
+  Plus,
   ShieldCheck,
   Smile,
   Trash2,
@@ -16,12 +19,26 @@ import {
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
+import { OshiProfile, chekiDb } from '../../db/chekiDb';
 import { StorageInfo, chekiRepository } from '../../db/chekiRepository';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
-import { MascotMode, THEME_OPTIONS, useSettingsStore } from '../../store/settingsStore';
+import {
+  MascotMode,
+  OSHI_COLOR_PRESETS,
+  THEME_OPTIONS,
+  useSettingsStore,
+} from '../../store/settingsStore';
 import { triggerDownload } from '../export/exportImage';
+
+function daysSince(dateStr?: string): number | null {
+  if (!dateStr) return null;
+  const t = new Date(dateStr).getTime();
+  if (Number.isNaN(t)) return null;
+  const diff = Math.floor((Date.now() - t) / (1000 * 60 * 60 * 24));
+  return diff >= 0 ? diff + 1 : null;
+}
 
 export const MeView: React.FC = () => {
   const { t, locale } = useT();
@@ -33,30 +50,81 @@ export const MeView: React.FC = () => {
   const setTheme = useSettingsStore((s) => s.setTheme);
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
+  const pinCode = useSettingsStore((s) => s.pinCode);
+  const setPinCode = useSettingsStore((s) => s.setPinCode);
   const clearQueue = useScanStore((s) => s.clearQueue);
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [totalCount, setTotalCount] = useState(0);
+  const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
+  // Add Oshi sheet
+  const [showAddOshi, setShowAddOshi] = useState(false);
+  const [oshiName, setOshiName] = useState('');
+  const [oshiGroup, setOshiGroup] = useState('');
+  const [oshiColor, setOshiColor] = useState(OSHI_COLOR_PRESETS[0]);
+  const [oshiBirthday, setOshiBirthday] = useState('');
+  const [oshiSince, setOshiSince] = useState('');
+
+  // PIN sheet
+  const [showPinSheet, setShowPinSheet] = useState(false);
+  const [pinDraft, setPinDraft] = useState('');
+
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadInfo = async () => {
-    const [info, count] = await Promise.all([
+    const [info, count, oshiList] = await Promise.all([
       chekiRepository.getStorageInfo(),
       chekiRepository.count(),
+      chekiDb.oshis.orderBy('createdAt').toArray(),
     ]);
     setStorageInfo(info);
     setTotalCount(count);
+    setOshis(oshiList);
   };
 
   useEffect(() => {
     void loadInfo();
   }, []);
+
+  const handleAddOshi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!oshiName.trim()) return;
+    await chekiDb.oshis.put({
+      id: `oshi_${Date.now()}`,
+      createdAt: Date.now(),
+      name: oshiName.trim(),
+      groupName: oshiGroup.trim(),
+      color: oshiColor,
+      birthday: oshiBirthday || undefined,
+      sinceDate: oshiSince || undefined,
+    });
+    setOshiName('');
+    setOshiGroup('');
+    setOshiBirthday('');
+    setOshiSince('');
+    setShowAddOshi(false);
+    await loadInfo();
+  };
+
+  const handleDeleteOshi = async (id: string) => {
+    await chekiDb.oshis.delete(id);
+    await loadInfo();
+  };
+
+  const handleSavePin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (/^\d{4}$/.test(pinDraft)) {
+      setPinCode(pinDraft);
+      setPinDraft('');
+      setShowPinSheet(false);
+    }
+  };
 
   const handleExportBackup = async () => {
     setBackupBusy(true);
@@ -123,6 +191,83 @@ export const MeView: React.FC = () => {
 
           <div className="bubble">{t.meBubble}</div>
 
+          {/* My Oshi Profiles Card (Oshi Pocket style) */}
+          <section className="card-white space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Heart className="h-5 w-5 text-[var(--pink-deep)]" />
+                <b className="text-[15px] font-black text-[var(--ink)]">
+                  {t.oshiSectionTitle}
+                </b>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddOshi(true)}
+                className="pill pink cursor-pointer border-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t.oshiAddBtn}</span>
+              </button>
+            </div>
+
+            {oshis.length === 0 ? (
+              <p className="text-xs font-semibold leading-relaxed text-[var(--muted)]">
+                {t.oshiEmptyHint}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {oshis.map((oshi) => {
+                  const days = daysSince(oshi.sinceDate);
+                  return (
+                    <div
+                      key={oshi.id}
+                      className="flex items-center gap-3 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] px-3 py-2.5"
+                    >
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white text-sm font-black text-white shadow"
+                        style={{ background: oshi.color }}
+                      >
+                        {oshi.name.slice(0, 1)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <b className="truncate text-sm font-black text-[var(--ink)]">
+                            {oshi.name}
+                          </b>
+                          {oshi.groupName && (
+                            <span className="truncate text-[11px] font-bold text-[var(--muted)]">
+                              · {oshi.groupName}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--muted)]">
+                          {days !== null && (
+                            <span style={{ color: oshi.color }}>
+                              {t.oshiDaysLabel(days)}
+                            </span>
+                          )}
+                          {oshi.birthday && (
+                            <span>
+                              🎂 {oshi.birthday}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteOshi(oshi.id)}
+                        aria-label="Delete Oshi"
+                        className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* Storage & ZIP Backup Card */}
           <section className="card-white space-y-3">
             <div className="flex items-center justify-between">
@@ -161,7 +306,7 @@ export const MeView: React.FC = () => {
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
-                disabled={backupBusy || totalCount === 0}
+                disabled={backupBusy || (totalCount === 0 && oshis.length === 0)}
                 onClick={handleExportBackup}
                 className="btn sm"
               >
@@ -244,7 +389,7 @@ export const MeView: React.FC = () => {
               </div>
             </div>
 
-            {/* Real Selectable Language Menu (no blind cycling) */}
+            {/* Real Selectable Language Menu */}
             <div>
               <button
                 type="button"
@@ -358,6 +503,23 @@ export const MeView: React.FC = () => {
               )}
             </div>
 
+            {/* 4-Digit Privacy PIN Lock */}
+            <button
+              type="button"
+              onClick={() => {
+                setPinDraft('');
+                setShowPinSheet(true);
+              }}
+              className="menu-row"
+            >
+              <Lock className="h-5 w-5 text-[var(--pink-deep)]" />
+              <span>{t.settingPinLock}</span>
+              <span className="val flex items-center gap-1">
+                {pinCode.length === 4 ? t.pinEnabled : t.pinDisabled}
+                <ChevronRight className="h-4 w-4" />
+              </span>
+            </button>
+
             {/* Auto Capture Persisted Switch */}
             <div className="menu-row border-b-0">
               <span>{t.settingAutoCapture}</span>
@@ -371,22 +533,149 @@ export const MeView: React.FC = () => {
               />
             </div>
           </section>
-
-          {/* Planned Private Budget Card (clearly marked Planned) */}
-          <section className="card space-y-1.5">
-            <div className="flex items-center justify-between">
-              <b className="text-[14.5px] font-black text-[var(--ink)]">
-                {t.plannedBudgetTitle}
-              </b>
-              <span className="pill butter">{t.plannedBadge}</span>
-            </div>
-            <p className="text-xs font-semibold leading-relaxed text-[var(--muted)]">
-              {t.plannedBudgetDesc}
-            </p>
-          </section>
         </div>
       </div>
 
+      {/* Add Oshi Profile Sheet */}
+      {showAddOshi && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                {t.oshiAddBtn}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAddOshi(false)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddOshi} className="space-y-3 p-5">
+              <input
+                type="text"
+                required
+                value={oshiName}
+                onChange={(e) => setOshiName(e.target.value)}
+                placeholder={t.oshiNamePlaceholder}
+                className="input"
+              />
+              <input
+                type="text"
+                value={oshiGroup}
+                onChange={(e) => setOshiGroup(e.target.value)}
+                placeholder={t.fieldGroupPlaceholder}
+                className="input"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                    {t.oshiBirthdayLabel}
+                  </label>
+                  <input
+                    type="date"
+                    value={oshiBirthday}
+                    onChange={(e) => setOshiBirthday(e.target.value)}
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                    {t.oshiSinceLabel}
+                  </label>
+                  <input
+                    type="date"
+                    value={oshiSince}
+                    onChange={(e) => setOshiSince(e.target.value)}
+                    className="input"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-[11px] font-black text-[var(--muted)]">
+                  {t.oshiColorLabel}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {OSHI_COLOR_PRESETS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setOshiColor(c)}
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${
+                        oshiColor === c
+                          ? 'scale-110 border-[var(--ink)] shadow'
+                          : 'border-white shadow-sm'
+                      }`}
+                      style={{ background: c }}
+                    >
+                      {oshiColor === c && <Check className="h-4 w-4 text-white" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button type="submit" className="btn sm">
+                {t.btnSaveChanges}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PIN Lock Settings Sheet */}
+      {showPinSheet && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                {t.settingPinLock}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowPinSheet(false)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePin} className="space-y-3.5 p-5">
+              <p className="text-xs font-semibold text-[var(--muted)]">{t.pinSetPrompt}</p>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="\d{4}"
+                required
+                value={pinDraft}
+                onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="0000"
+                className="input text-center text-xl tracking-[0.5em]"
+              />
+              <button
+                type="submit"
+                disabled={pinDraft.length !== 4}
+                className="btn sm disabled:opacity-50"
+              >
+                {t.btnSaveChanges}
+              </button>
+              {pinCode.length === 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinCode('');
+                    setShowPinSheet(false);
+                  }}
+                  className="btn ghost sm"
+                >
+                  {t.pinRemoveBtn}
+                </button>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Clear Local Storage Confirmation Sheet */}
       {confirmClearOpen && (
         <div className="sheet-backdrop">
           <div className="sheet safe-bottom">

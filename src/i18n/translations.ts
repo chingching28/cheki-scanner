@@ -204,6 +204,53 @@ export interface TranslationDict {
   eventsLegendEvent: string;
   eventsLegendCheki: string;
   eventsChekiCountOnDate: (n: number) => string;
+  eventsCategoryLabel: string;
+  eventCategories: Record<'live' | 'cheki' | 'preorder' | 'lottery' | 'other', string>;
+
+  // Oshi Profiles
+  oshiSectionTitle: string;
+  oshiAddBtn: string;
+  oshiEmptyHint: string;
+  oshiNamePlaceholder: string;
+  oshiBirthdayLabel: string;
+  oshiSinceLabel: string;
+  oshiColorLabel: string;
+  oshiDaysLabel: (days: number) => string;
+  oshiQuickPickLabel: string;
+
+  // Private Expense & Budget Tracker (Oshi Pocket style)
+  eventsTabExpense: string;
+  expenseTitle: string;
+  expenseAddBtn: string;
+  expenseMonthSpent: string;
+  expenseBudgetLabel: string;
+  expenseBudgetUnset: string;
+  expenseBudgetRemaining: (amt: string) => string;
+  expenseBudgetOver: (amt: string) => string;
+  expenseHideToggle: string;
+  expenseShowToggle: string;
+  expenseCategories: Record<
+    'ticket' | 'cheki' | 'goods' | 'transport' | 'hotel' | 'food' | 'other',
+    string
+  >;
+  expenseUnitPrice: string;
+  expenseQuantity: string;
+  expenseLinkEvent: string;
+  expenseNoEvent: string;
+  expenseEmptyTitle: string;
+  expenseEmptyDesc: string;
+  expenseChekiCalcTitle: string;
+  expenseChekiUnitLabel: string;
+  expenseChekiCanTake: (n: number) => string;
+
+  // PIN Lock
+  settingPinLock: string;
+  pinEnabled: string;
+  pinDisabled: string;
+  pinEnterPrompt: string;
+  pinSetPrompt: string;
+  pinWrong: string;
+  pinRemoveBtn: string;
   walletBubble: string;
   walletAddBtn: string;
   walletEmptyTitle: string;
@@ -457,6 +504,61 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     eventsLegendEvent: '活動',
     eventsLegendCheki: '拍立得',
     eventsChekiCountOnDate: (n) => `呢日已收藏 ${n} 張拍立得 ♡`,
+    eventsCategoryLabel: '活動分類',
+    eventCategories: {
+      live: 'Live / 演出',
+      cheki: '特典會',
+      preorder: '周邊預購',
+      lottery: '抽選截止',
+      other: '其他',
+    },
+
+    oshiSectionTitle: '我的推（Oshi 檔案）',
+    oshiAddBtn: '新增推',
+    oshiEmptyHint: '建立你嘅推檔案（名、團體、應援色），掃描入庫同記帳可以一撳即揀 ♡',
+    oshiNamePlaceholder: '成員名（例如：小花）',
+    oshiBirthdayLabel: '生日',
+    oshiSinceLabel: '入坑日',
+    oshiColorLabel: '應援色',
+    oshiDaysLabel: (d) => `推咗 ${d} 日 ♡`,
+    oshiQuickPickLabel: '一撳揀推',
+
+    eventsTabExpense: '記帳',
+    expenseTitle: '推活記帳',
+    expenseAddBtn: '記一筆',
+    expenseMonthSpent: '本月開支',
+    expenseBudgetLabel: '每月預算',
+    expenseBudgetUnset: '未設預算（點此設定）',
+    expenseBudgetRemaining: (amt) => `本月仲餘 ${amt}`,
+    expenseBudgetOver: (amt) => `超出預算 ${amt}`,
+    expenseHideToggle: '隱藏金額',
+    expenseShowToggle: '顯示金額',
+    expenseCategories: {
+      ticket: '門票',
+      cheki: '拍立得',
+      goods: '周邊',
+      transport: '交通',
+      hotel: '住宿',
+      food: '餐飲',
+      other: '其他',
+    },
+    expenseUnitPrice: '單價（可填 0）',
+    expenseQuantity: '數量',
+    expenseLinkEvent: '關聯活動（選填）',
+    expenseNoEvent: '唔綁定活動',
+    expenseEmptyTitle: '今個月未有記帳',
+    expenseEmptyDesc: '記低門票、拍立得、周邊同交通，預設私密遮蔽金額唔怕尷尬 ♡',
+    expenseChekiCalcTitle: '現場小算盤：預算仲可以影幾多張？',
+    expenseChekiUnitLabel: '單張 Cheki 價錢',
+    expenseChekiCanTake: (n) => `仲可以影約 ${n} 張 ♡`,
+
+    settingPinLock: 'App 隱私密碼鎖 (PIN)',
+    pinEnabled: '已開啟',
+    pinDisabled: '未開啟',
+    pinEnterPrompt: '請輸入 4 位數密碼解鎖推藏 ♡',
+    pinSetPrompt: '請設定 4 位數密碼',
+    pinWrong: '密碼唔啱，請再試一次',
+    pinRemoveBtn: '關閉密碼鎖',
     walletBubble: '特典券同點數我幫你數住，現場單手一撳就加減 ♡',
     walletAddBtn: '新增特典券',
     walletEmptyTitle: '券錢包仲係空嘅',
@@ -716,6 +818,61 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     eventsLegendEvent: 'イベント',
     eventsLegendCheki: 'チェキ',
     eventsChekiCountOnDate: (n) => `この日は ${n} 枚のチェキを保存済み ♡`,
+    eventsCategoryLabel: 'カテゴリ',
+    eventCategories: {
+      live: 'ライブ',
+      cheki: '特典会',
+      preorder: 'グッズ予約',
+      lottery: '抽選締切',
+      other: 'その他',
+    },
+
+    oshiSectionTitle: '推しプロフィール',
+    oshiAddBtn: '推しを追加',
+    oshiEmptyHint: '推しの名前・グループ・推しカラーを登録すると、保存や家計簿でワンタップ選択できます ♡',
+    oshiNamePlaceholder: 'メンバー名',
+    oshiBirthdayLabel: '誕生日',
+    oshiSinceLabel: '推し始めた日',
+    oshiColorLabel: '推しカラー',
+    oshiDaysLabel: (d) => `推し歴 ${d} 日 ♡`,
+    oshiQuickPickLabel: '推しを選択',
+
+    eventsTabExpense: '家計簿',
+    expenseTitle: '推し活家計簿',
+    expenseAddBtn: '支出を記録',
+    expenseMonthSpent: '今月の支出',
+    expenseBudgetLabel: '今月の予算',
+    expenseBudgetUnset: '予算を設定する',
+    expenseBudgetRemaining: (amt) => `残り ${amt}`,
+    expenseBudgetOver: (amt) => `予算超過 ${amt}`,
+    expenseHideToggle: '金額を隠す',
+    expenseShowToggle: '金額を表示',
+    expenseCategories: {
+      ticket: 'チケット',
+      cheki: 'チェキ',
+      goods: 'グッズ',
+      transport: '交通費',
+      hotel: '宿泊',
+      food: '飲食',
+      other: 'その他',
+    },
+    expenseUnitPrice: '単価（0円可）',
+    expenseQuantity: '数量',
+    expenseLinkEvent: 'イベント紐付け（任意）',
+    expenseNoEvent: '紐付けなし',
+    expenseEmptyTitle: '今月の支出はまだありません',
+    expenseEmptyDesc: 'チケット・チェキ・グッズを単価×数量で記録。デフォルト非表示で安心 ♡',
+    expenseChekiCalcTitle: 'あと何枚チェキ撮れる？計算',
+    expenseChekiUnitLabel: 'チェキ1枚の価格',
+    expenseChekiCanTake: (n) => `あと約 ${n} 枚撮れます ♡`,
+
+    settingPinLock: 'アプリロック (4桁PIN)',
+    pinEnabled: 'ON',
+    pinDisabled: 'OFF',
+    pinEnterPrompt: '4桁のPINを入力してロック解除 ♡',
+    pinSetPrompt: '4桁のPINを設定してください',
+    pinWrong: 'PINが正しくありません',
+    pinRemoveBtn: 'ロックを解除する',
     walletBubble: '特典券やポイントはここで管理！現場で片手で増減できるよ ♡',
     walletAddBtn: '特典券を追加',
     walletEmptyTitle: '券ウォレットは空です',
@@ -975,6 +1132,61 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     eventsLegendEvent: 'Event',
     eventsLegendCheki: 'Cheki',
     eventsChekiCountOnDate: (n) => `${n} Chekis saved on this day ♡`,
+    eventsCategoryLabel: 'Category',
+    eventCategories: {
+      live: 'Live / Show',
+      cheki: 'Cheki Event',
+      preorder: 'Pre-order',
+      lottery: 'Lottery Due',
+      other: 'Other',
+    },
+
+    oshiSectionTitle: 'My Oshi Profiles',
+    oshiAddBtn: 'Add Oshi',
+    oshiEmptyHint: 'Register your Oshi with custom colors & groups for 1-tap tagging when saving or tracking ♡',
+    oshiNamePlaceholder: 'Member name',
+    oshiBirthdayLabel: 'Birthday',
+    oshiSinceLabel: 'Stanning since',
+    oshiColorLabel: 'Oshi Color',
+    oshiDaysLabel: (d) => `${d} days ♡`,
+    oshiQuickPickLabel: 'Quick-pick Oshi',
+
+    eventsTabExpense: 'Spending',
+    expenseTitle: 'Oshi Spending',
+    expenseAddBtn: 'Add Expense',
+    expenseMonthSpent: 'This Month',
+    expenseBudgetLabel: 'Monthly Budget',
+    expenseBudgetUnset: 'Tap to set budget',
+    expenseBudgetRemaining: (amt) => `${amt} left`,
+    expenseBudgetOver: (amt) => `Over by ${amt}`,
+    expenseHideToggle: 'Hide amounts',
+    expenseShowToggle: 'Show amounts',
+    expenseCategories: {
+      ticket: 'Ticket',
+      cheki: 'Cheki',
+      goods: 'Goods',
+      transport: 'Transport',
+      hotel: 'Hotel',
+      food: 'Food',
+      other: 'Other',
+    },
+    expenseUnitPrice: 'Unit price (0 ok)',
+    expenseQuantity: 'Qty',
+    expenseLinkEvent: 'Link to Event (optional)',
+    expenseNoEvent: 'No linked event',
+    expenseEmptyTitle: 'No expenses this month',
+    expenseEmptyDesc: 'Log tickets, chekis, goods & transport with qty × unit price. Masked by default ♡',
+    expenseChekiCalcTitle: 'How many more Chekis can I get?',
+    expenseChekiUnitLabel: 'Price per Cheki',
+    expenseChekiCanTake: (n) => `About ${n} more Chekis ♡`,
+
+    settingPinLock: 'App Privacy Lock (PIN)',
+    pinEnabled: 'ON',
+    pinDisabled: 'OFF',
+    pinEnterPrompt: 'Enter 4-digit PIN to unlock ♡',
+    pinSetPrompt: 'Set a 4-digit PIN',
+    pinWrong: 'Incorrect PIN, try again',
+    pinRemoveBtn: 'Disable PIN Lock',
     walletBubble: 'Track cheki tickets & points — tap + / − one-handed at the venue ♡',
     walletAddBtn: 'Add Ticket',
     walletEmptyTitle: 'Ticket wallet is empty',
