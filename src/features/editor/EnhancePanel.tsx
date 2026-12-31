@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
 import { chekiRepository } from '../../db/chekiRepository';
+import { computeSmartAutoGrade } from '../../engine/autoColorGrade';
 import {
   DEFAULT_ENHANCE_PARAMS,
   EnhanceParams,
@@ -73,9 +74,9 @@ export const EnhancePanel: React.FC = () => {
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const [activeSlider, setActiveSlider] = useState<SliderConfig['key']>('dehaze');
-  const [activePreset, setActivePreset] = useState<'natural' | 'antiglare' | 'clear' | 'warm' | null>(
-    'natural',
-  );
+  const [activePreset, setActivePreset] = useState<
+    'auto' | 'natural' | 'antiglare' | 'clear' | 'warm' | null
+  >('natural');
   const [imageLoaded, setImageLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -400,9 +401,27 @@ export const EnhancePanel: React.FC = () => {
             />
           </div>
 
-          {/* 4 Presets (including Anti-Glare HD!) + Format */}
+          {/* 5 Presets (Smart Auto Color Grade + Natural + Anti-Glare HD + Clear + Warm) + Format */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={!imageLoaded}
+                onClick={() => {
+                  if (!imgRef.current) return;
+                  setActivePreset('auto');
+                  const res = computeSmartAutoGrade(imgRef.current, item.quad, item.formatId);
+                  applyEnhancePatch(res.params);
+                  setToast(`✨ 智能調色：${res.summaryTags.slice(0, 3).join('・')}`);
+                  setTimeout(() => setToast(null), 2400);
+                }}
+                className={`chip pink min-h-[34px] gap-1 px-3 py-1 text-xs ${
+                  activePreset === 'auto' ? 'on' : ''
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>智能調色</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
