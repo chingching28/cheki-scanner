@@ -309,7 +309,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
   const activeCard = cards.find((c) => c.id === activeCardId) ?? null;
 
   return (
-    <div className="app-bg fixed inset-0 z-[65] flex flex-col">
+    <div className="app-bg modal-enter fixed inset-0 z-[65] flex flex-col">
       {/* Header */}
       <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
         {step === 'arrange' ? (

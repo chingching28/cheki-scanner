@@ -105,16 +105,18 @@ export const App: React.FC = () => {
 
   return (
     <main className="app-bg h-full w-full overflow-hidden text-[var(--ink)]">
-      {screen === 'onboarding' && <OnboardingView />}
-      {screen === 'gallery' && <GalleryView />}
-      {screen === 'events' && <EventsWalletView />}
-      {screen === 'scan' && <ScanEntryView />}
-      {screen === 'camera' && <CameraView />}
-      {screen === 'corners' && <CornerOverlay />}
-      {screen === 'enhance' && <EnhancePanel />}
-      {screen === 'queue' && <QueueView />}
-      {screen === 'memories' && <StatsView />}
-      {screen === 'me' && <MeView />}
+      <div key={screen} className="screen-enter h-full w-full">
+        {screen === 'onboarding' && <OnboardingView />}
+        {screen === 'gallery' && <GalleryView />}
+        {screen === 'events' && <EventsWalletView />}
+        {screen === 'scan' && <ScanEntryView />}
+        {screen === 'camera' && <CameraView />}
+        {screen === 'corners' && <CornerOverlay />}
+        {screen === 'enhance' && <EnhancePanel />}
+        {screen === 'queue' && <QueueView />}
+        {screen === 'memories' && <StatsView />}
+        {screen === 'me' && <MeView />}
+      </div>
 
       {incomingImportUrl && unlocked && (
         <ChekirokuBridgeModal

@@ -136,7 +136,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex flex-col bg-black/95 text-white select-none"
+      className="lightbox-enter fixed inset-0 z-[70] flex flex-col bg-black/95 text-white select-none"
       role="dialog"
       aria-modal="true"
       aria-label="放大查看相片"

@@ -247,7 +247,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const isUsingDefaultPrice = priceRaw.trim() === '' && matchedOshiDefaultPrice !== undefined;
 
   return (
-    <div className="app-bg fixed inset-0 z-50 flex flex-col">
+    <div className="app-bg modal-enter fixed inset-0 z-50 flex flex-col">
       {/* Top Bar */}
       <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
         <button type="button" onClick={onClose} className="back">
