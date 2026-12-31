@@ -14,6 +14,7 @@ import { OnboardingView } from './features/onboarding/OnboardingView';
 import { StatsView } from './features/stats/StatsView';
 import { useScanStore } from './store/scanQueueStore';
 import { applyMascotModeClass, applyThemeAttr, useSettingsStore } from './store/settingsStore';
+import { hideNativeSplash, isNativeApp, syncNativeStatusBar } from './utils/nativeBridge';
 import { detectorClient } from './workers/detectorClient';
 
 export const App: React.FC = () => {
@@ -60,6 +61,8 @@ export const App: React.FC = () => {
     // Apply persisted mascot visibility mode & Oshi color theme
     applyMascotModeClass(mascotMode);
     applyThemeAttr(theme);
+    void syncNativeStatusBar(theme);
+    void hideNativeSplash();
 
     // Show onboarding once for brand-new users
     if (!onboarded) {
@@ -73,6 +76,12 @@ export const App: React.FC = () => {
     void detectorClient.init().then((res) => {
       setEngineStatus(res.ready, res.engine, res.message || '');
     });
+
+    // Skip Service Worker inside Capacitor native WebView (assets are bundled locally on-device)
+    if (isNativeApp()) {
+      setOfflineReady(true);
+      return;
+    }
 
     // Register PWA Service Worker for 100% offline usage & auto-reload on update
     registerSW({

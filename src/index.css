@@ -138,6 +138,16 @@
       "Hiragino Sans", sans-serif;
     color: var(--ink);
     background: var(--bg);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
   }
   button {
     cursor: pointer;
@@ -655,6 +665,20 @@ input[type="date"].input {
   box-shadow: 0 -10px 40px rgba(223, 67, 120, 0.18);
 }
 
+/* iPad / Foldable / Tablet responsive layout polish */
+@media (min-width: 768px) {
+  .sheet-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+  .sheet {
+    max-width: 540px;
+    max-height: 86dvh;
+    border-radius: 30px;
+    border: 3px solid var(--line);
+  }
+}
+
 /* ---------- Tab bar ---------- */
 .tabbar {
   display: flex;
@@ -670,6 +694,11 @@ input[type="date"].input {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: end;
+}
+@media (min-width: 768px) {
+  .tabbar-inner {
+    max-width: 576px;
+  }
 }
 .tab {
   display: flex;

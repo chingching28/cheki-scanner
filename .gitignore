@@ -13,3 +13,14 @@ public/models/
 .vscode/
 .idea/
 *.log
+
+# Capacitor native build caches (source projects ios/ & android/ stay tracked)
+ios/App/Pods/
+ios/App/App/public/
+ios/App/build/
+ios/DerivedData/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/local.properties

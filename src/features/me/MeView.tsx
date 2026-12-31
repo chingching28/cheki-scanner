@@ -311,7 +311,7 @@ export const MeView: React.FC = () => {
   return (
     <div className="flex h-full w-full flex-col">
       <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-3">
-        <div className="mx-auto max-w-md space-y-4">
+        <div className="mx-auto max-w-md md:max-w-xl space-y-4">
           {/* Header */}
           <div className="p-head">
             <div>

@@ -327,7 +327,7 @@ export const GalleryView: React.FC = () => {
   return (
     <div className="flex h-full w-full flex-col">
       <div className="safe-top scroll-area flex-1 overflow-y-auto px-[18px] pb-6 pt-3">
-        <div className="mx-auto max-w-md space-y-3.5">
+        <div className="mx-auto max-w-md md:max-w-xl space-y-3.5">
           {/* Header */}
           <div className="p-head">
             <div>
@@ -666,7 +666,7 @@ export const GalleryView: React.FC = () => {
                                 {dgPending > 0 ? `（${dgPending} 待補）` : ''}
                               </span>
                             </div>
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                               {dg.items.map((item) => (
                                 <ThumbCard
                                   key={item.id}
@@ -691,7 +691,7 @@ export const GalleryView: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-2.5">
               {filteredRecords.map((item) => (
                 <ThumbCard
                   key={item.id}

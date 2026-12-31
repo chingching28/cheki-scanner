@@ -2,6 +2,7 @@ import React from 'react';
 import { Calendar, Heart, LayoutGrid, ScanLine, User } from 'lucide-react';
 import { useT } from '../i18n/useI18n';
 import { AppScreen, useScanStore } from '../store/scanQueueStore';
+import { hapticLight } from '../utils/nativeBridge';
 
 interface TabBarProps {
   active: 'gallery' | 'events' | 'scan' | 'memories' | 'me';
@@ -12,7 +13,10 @@ export const TabBar: React.FC<TabBarProps> = ({ active }) => {
   const setScreen = useScanStore((s) => s.setScreen);
   const queueCount = useScanStore((s) => s.items.length);
 
-  const go = (s: AppScreen) => setScreen(s);
+  const go = (s: AppScreen) => {
+    void hapticLight();
+    setScreen(s);
+  };
 
   return (
     <nav className="tabbar shrink-0" aria-label="底部導航">

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">推藏 OshiVault</string>
+    <string name="title_activity_main">推藏 OshiVault</string>
+    <string name="package_name">com.oshivault.app</string>
+    <string name="custom_url_scheme">com.oshivault.app</string>
+</resources>

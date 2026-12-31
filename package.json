@@ -6,11 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:native": "VITE_BASE_PATH=./ VITE_NATIVE_APP=1 tsc -b && VITE_BASE_PATH=./ VITE_NATIVE_APP=1 vite build",
+    "cap:sync": "npm run build:native && npx cap sync",
+    "cap:ios": "npm run cap:sync && npx cap open ios",
+    "cap:android": "npm run cap:sync && npx cap open android",
     "preview": "vite preview",
     "copy-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/ort/",
     "download-model": "mkdir -p public/models && curl -fL -o public/models/docaligner.onnx https://huggingface.co/kittypdf/DocAligner-ONNX/resolve/main/docaligner-lcnet100.onnx && curl -fL -o public/models/upscaler-span2x.onnx https://huggingface.co/notaneimu/onnx-image-models/resolve/main/2x-spanx2-ch48.onnx"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.4",
     "dexie": "^4.4.7",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
@@ -20,6 +28,9 @@
     "zustand": "^5.0.4"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/ios": "^9.2.1",
     "@tailwindcss/vite": "^4.1.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
