@@ -13,10 +13,12 @@ export interface EnhanceParams {
   warmth: number;
   /** -1.0 to +1.0 */
   saturation: number;
-  /** 0.0 to 1.0 */
+  /** 0.0 to 1.0 edge-preserving smart sharpen */
   sharpen: number;
   /** 0.0 to 1.0 subtle shadow lift for Instax dark areas */
   shadowLift: number;
+  /** 0.0 to 1.0 anti-glare & dehaze for glossy Instax plastic film */
+  dehaze?: number;
 }
 
 export const DEFAULT_ENHANCE_PARAMS: EnhanceParams = {
@@ -26,8 +28,9 @@ export const DEFAULT_ENHANCE_PARAMS: EnhanceParams = {
   contrast: 0.08,
   warmth: 0,
   saturation: 0.06,
-  sharpen: 0.25,
+  sharpen: 0.28,
   shadowLift: 0.14,
+  dehaze: 0.12,
 };
 
 const VERTEX_SHADER = `#version 300 es
@@ -56,6 +59,7 @@ uniform float u_warmth;
 uniform float u_saturation;
 uniform float u_sharpen;
 uniform float u_shadowLift;
+uniform float u_dehaze;
 
 vec2 warpUV(vec2 uv) {
   vec3 p = u_homography * vec3(uv, 1.0);
@@ -73,7 +77,7 @@ vec3 sampleWarped(vec2 uv) {
 void main() {
   vec3 col = sampleWarped(v_uv);
 
-  // Subtle unsharp mask in warped output space
+  // 1. Edge-preserving smart sharpen (avoids amplifying flat skin/background noise)
   if (u_sharpen > 0.001) {
     vec2 dx = vec2(u_texelSize.x, 0.0);
     vec2 dy = vec2(0.0, u_texelSize.y);
@@ -83,31 +87,58 @@ void main() {
       sampleWarped(v_uv - dy) +
       sampleWarped(v_uv + dy)
     ) * 0.25;
-    col = col + (col - blur) * (u_sharpen * 1.15);
+    vec3 detail = col - blur;
+    float edgeMag = length(detail);
+    float edgeWeight = smoothstep(0.012, 0.075, edgeMag);
+    col = col + detail * (u_sharpen * 1.35 * edgeWeight);
   }
 
-  // White-border Auto White Balance
+  // 2. Anti-glare & local dehaze (cuts glossy Instax plastic veiling haze)
+  if (u_dehaze > 0.001) {
+    vec2 r1 = u_texelSize * 3.5;
+    vec3 wideBlur = (
+      sampleWarped(v_uv + vec2(r1.x, 0.0)) +
+      sampleWarped(v_uv - vec2(r1.x, 0.0)) +
+      sampleWarped(v_uv + vec2(0.0, r1.y)) +
+      sampleWarped(v_uv - vec2(0.0, r1.y)) +
+      sampleWarped(v_uv + r1) +
+      sampleWarped(v_uv - r1) +
+      sampleWarped(v_uv + vec2(r1.x, -r1.y)) +
+      sampleWarped(v_uv + vec2(-r1.x, r1.y))
+    ) * 0.125;
+
+    // Dark-channel haze estimate: glossy white glare raises min(R,G,B) across a region
+    float darkCh = min(wideBlur.r, min(wideBlur.g, wideBlur.b));
+    float hazeAmt = smoothstep(0.18, 0.82, darkCh) * (1.0 - smoothstep(0.86, 0.99, darkCh));
+    float strength = u_dehaze * 0.42;
+    // Remove mild veiling glare while protecting pure white card borders
+    col = (col - vec3(hazeAmt * strength * 0.35)) / max(0.65, 1.0 - hazeAmt * strength * 0.35);
+    // Boost local micro-contrast (clarity)
+    col = col + (col - wideBlur) * (u_dehaze * 0.38);
+  }
+
+  // 3. White-border Auto White Balance
   col *= u_wbGains;
 
-  // Exposure
+  // 4. Exposure
   col *= pow(2.0, u_exposure * 0.85);
 
-  // Shadow lift (recovers dark Instax shadows without washing out highlights)
+  // 5. Shadow lift (recovers dark Instax shadows without washing out highlights)
   if (u_shadowLift > 0.001) {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     float shadowMask = pow(1.0 - clamp(luma, 0.0, 1.0), 2.2);
     col += col * shadowMask * (u_shadowLift * 0.65) + vec3(shadowMask * u_shadowLift * 0.04);
   }
 
-  // Warmth (temperature shift)
+  // 6. Warmth (temperature shift)
   col.r *= (1.0 + u_warmth * 0.14);
   col.b *= (1.0 - u_warmth * 0.14);
 
-  // Contrast around mid-gray
+  // 7. Contrast around mid-gray
   float c = 1.0 + u_contrast * 0.45;
   col = (col - 0.5) * c + 0.5;
 
-  // Saturation
+  // 8. Saturation
   float luma2 = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(luma2), col, 1.0 + u_saturation * 0.65);
 
@@ -200,6 +231,7 @@ export class WebGLChekiRenderer {
       'u_saturation',
       'u_sharpen',
       'u_shadowLift',
+      'u_dehaze',
     ];
     for (const name of names) {
       this.uniforms[name] = this.gl.getUniformLocation(this.program, name);
@@ -265,6 +297,7 @@ export class WebGLChekiRenderer {
     gl.uniform1f(this.uniforms.u_saturation, params.saturation);
     gl.uniform1f(this.uniforms.u_sharpen, params.sharpen);
     gl.uniform1f(this.uniforms.u_shadowLift, params.shadowLift);
+    gl.uniform1f(this.uniforms.u_dehaze, params.dehaze ?? 0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(null);
@@ -289,13 +322,14 @@ export async function renderChekiToBlob(
   cropMode: CropMode,
   params: EnhanceParams,
   mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
-  quality = 0.94
+  quality = 0.94,
+  scaleFactor = 1
 ): Promise<Blob> {
   const canvas = document.createElement('canvas');
   const renderer = new WebGLChekiRenderer(canvas);
   try {
     renderer.setSourceImage(source);
-    renderer.render(quad, formatId, cropMode, params, 1);
+    renderer.render(quad, formatId, cropMode, params, scaleFactor);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (blob) => {

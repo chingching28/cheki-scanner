@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
 import { chekiRepository } from '../../db/chekiRepository';
@@ -19,14 +20,15 @@ import {
 import { TranslationDict } from '../../i18n/translations';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { UpscaleProgressInfo, upscalerClient } from '../../workers/upscalerClient';
 import { saveOrShareImages } from '../export/exportImage';
 
 interface SliderConfig {
   key: keyof Pick<
     EnhanceParams,
-    'exposure' | 'contrast' | 'warmth' | 'saturation' | 'shadowLift' | 'sharpen'
+    'dehaze' | 'sharpen' | 'exposure' | 'contrast' | 'warmth' | 'saturation' | 'shadowLift'
   >;
-  labelKey: keyof Pick<
+  labelKey?: keyof Pick<
     TranslationDict,
     | 'sliderExposure'
     | 'sliderContrast'
@@ -35,17 +37,19 @@ interface SliderConfig {
     | 'sliderShadow'
     | 'sliderSharpen'
   >;
+  fallbackLabel?: string;
   min: number;
   max: number;
 }
 
 const SLIDERS: SliderConfig[] = [
+  { key: 'dehaze', fallbackLabel: '去反光', min: 0, max: 1 },
+  { key: 'sharpen', labelKey: 'sliderSharpen', min: 0, max: 1 },
   { key: 'exposure', labelKey: 'sliderExposure', min: -1, max: 1 },
   { key: 'contrast', labelKey: 'sliderContrast', min: -1, max: 1 },
   { key: 'warmth', labelKey: 'sliderWarmth', min: -1, max: 1 },
   { key: 'saturation', labelKey: 'sliderSaturation', min: -1, max: 1 },
   { key: 'shadowLift', labelKey: 'sliderShadow', min: 0, max: 1 },
-  { key: 'sharpen', labelKey: 'sliderSharpen', min: 0, max: 1 },
 ];
 
 export const EnhancePanel: React.FC = () => {
@@ -67,55 +71,132 @@ export const EnhancePanel: React.FC = () => {
   const rendererRef = useRef<WebGLChekiRenderer | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const [activeSlider, setActiveSlider] = useState<SliderConfig['key']>('exposure');
-  const [activePreset, setActivePreset] = useState<'natural' | 'clear' | 'warm' | null>('natural');
+  const [activeSlider, setActiveSlider] = useState<SliderConfig['key']>('dehaze');
+  const [activePreset, setActivePreset] = useState<'natural' | 'antiglare' | 'clear' | 'warm' | null>(
+    'natural',
+  );
   const [imageLoaded, setImageLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Plan B: On-demand local 2x AI Super-Resolution state
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiProgress, setAiProgress] = useState<UpscaleProgressInfo | null>(null);
+  const [aiBlob, setAiBlob] = useState<Blob | null>(null);
+  const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null);
+
+  const clearAiResult = () => {
+    setAiBlob(null);
+    setAiPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (aiPreviewUrl) URL.revokeObjectURL(aiPreviewUrl);
+    };
+  }, [aiPreviewUrl]);
+
   useEffect(() => {
     if (!item || !canvasRef.current) return;
     let cancelled = false;
-
-    const renderer = new WebGLChekiRenderer(canvasRef.current);
-    rendererRef.current = renderer;
+    setImageLoaded(false);
+    clearAiResult();
 
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => {
-      if (cancelled) return;
+      if (cancelled || !canvasRef.current) return;
       imgRef.current = img;
-      renderer.setSourceImage(img);
-      setImageLoaded(true);
+      try {
+        if (!rendererRef.current) {
+          rendererRef.current = new WebGLChekiRenderer(canvasRef.current);
+        }
+        rendererRef.current.setSourceImage(img);
+        setImageLoaded(true);
+      } catch (err) {
+        console.error('WebGL2 init failed:', err);
+      }
     };
     img.src = item.sourceUrl;
 
     return () => {
       cancelled = true;
-      setImageLoaded(false);
-      renderer.dispose();
-      rendererRef.current = null;
-      imgRef.current = null;
     };
   }, [item?.id, item?.sourceUrl]);
 
   useEffect(() => {
+    return () => {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!imageLoaded || !item || !rendererRef.current) return;
-    rendererRef.current.render(item.quad, item.formatId, item.cropMode, item.enhance, 0.5);
+    rendererRef.current.render(item.quad, item.formatId, item.cropMode, item.enhance, 0.72);
   }, [imageLoaded, item?.quad, item?.formatId, item?.cropMode, item?.enhance]);
 
   if (!item) return null;
 
   const renderFinalBlob = async (): Promise<Blob | null> => {
+    // If user applied 2x AI Super-Resolution, use that crisp AI-enhanced blob!
+    if (aiBlob) {
+      setItemOutput(item.id, aiBlob);
+      return aiBlob;
+    }
     if (!imgRef.current) return null;
     const blob = await renderChekiToBlob(
       imgRef.current,
       item.quad,
       item.formatId,
       item.cropMode,
-      item.enhance
+      item.enhance,
     );
     setItemOutput(item.id, blob);
     return blob;
+  };
+
+  const handleRunAiUpscale = async () => {
+    if (aiBlob) {
+      // Toggle off back to WebGL2 preview
+      clearAiResult();
+      return;
+    }
+    if (!imgRef.current) return;
+    setAiBusy(true);
+    setAiProgress({ stage: 'loading', done: 0, total: 1 });
+    try {
+      // Render current color-graded image at ~0.55x (~580px) so 2x AI outputs ~1160px crisp result
+      const baseBlob = await renderChekiToBlob(
+        imgRef.current,
+        item.quad,
+        item.formatId,
+        item.cropMode,
+        item.enhance,
+        'image/jpeg',
+        0.96,
+        0.55,
+      );
+      const enhancedBlob = await upscalerClient.upscaleBlob(baseBlob, (p) => {
+        setAiProgress(p);
+      });
+      setAiBlob(enhancedBlob);
+      setAiPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(enhancedBlob);
+      });
+      setToast('✨ AI 高清增強已完成（2× 本機處理）');
+      setTimeout(() => setToast(null), 2400);
+    } catch {
+      setToast('本機高清引擎暫時未載入，已保留去反光銳化畫質');
+      setTimeout(() => setToast(null), 2600);
+    } finally {
+      setAiBusy(false);
+      setAiProgress(null);
+    }
   };
 
   const handleSaveToQueue = async () => {
@@ -155,12 +236,19 @@ export const EnhancePanel: React.FC = () => {
   };
 
   const activeConfig = SLIDERS.find((s) => s.key === activeSlider) ?? SLIDERS[0];
-  const currentValue = item.enhance[activeConfig.key];
+  const currentValue = item.enhance[activeConfig.key] ?? 0;
+  const getSliderLabel = (s: SliderConfig) =>
+    s.labelKey ? t[s.labelKey] : (s.fallbackLabel ?? s.key);
+
+  const applyEnhancePatch = (patch: Partial<EnhanceParams>) => {
+    if (aiBlob) clearAiResult();
+    updateActiveEnhance(patch);
+  };
 
   return (
     <div className="flex h-full w-full flex-col">
       {/* Header */}
-      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-white px-4 py-2">
+      <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 py-2">
         <button type="button" onClick={() => setScreen('corners')} className="back">
           <ChevronLeft className="h-4 w-4" />
           <span>{t.btnAdjustCorners}</span>
@@ -174,7 +262,7 @@ export const EnhancePanel: React.FC = () => {
           type="button"
           onClick={() => {
             setActivePreset('natural');
-            updateActiveEnhance({
+            applyEnhancePatch({
               ...DEFAULT_ENHANCE_PARAMS,
               wbGains: item.enhance.wbGains,
             });
@@ -186,13 +274,27 @@ export const EnhancePanel: React.FC = () => {
         </button>
       </div>
 
-      {/* Live WebGL2 Preview */}
+      {/* Live WebGL2 Preview (or 2x AI Enhanced Preview) */}
       <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4">
-        <div className="flex max-h-full max-w-full items-center justify-center rounded-[22px] border-4 border-white bg-white p-1.5 shadow-[0_12px_28px_rgba(70,48,58,0.16)]">
+        <div className="relative flex max-h-full max-w-full items-center justify-center rounded-[22px] border-4 border-white bg-white p-1.5 shadow-[0_12px_28px_rgba(70,48,58,0.16)]">
           <canvas
             ref={canvasRef}
-            className="max-h-[42vh] max-w-full rounded-[14px] object-contain"
+            className={`max-h-[40vh] max-w-full rounded-[14px] object-contain ${
+              aiPreviewUrl ? 'hidden' : 'block'
+            }`}
           />
+          {aiPreviewUrl && (
+            <img
+              src={aiPreviewUrl}
+              alt="AI enhanced cheki"
+              className="block max-h-[40vh] max-w-full rounded-[14px] object-contain"
+            />
+          )}
+          {aiPreviewUrl && (
+            <span className="absolute right-3 top-3 rounded-full bg-[var(--pink-deep)] px-2.5 py-0.5 text-[10.5px] font-black text-white shadow">
+              ✨ AI 2× 高清
+            </span>
+          )}
         </div>
 
         {toast && (
@@ -203,14 +305,17 @@ export const EnhancePanel: React.FC = () => {
       </div>
 
       {/* Pastel Controls Sheet */}
-      <div className="safe-bottom scroll-area max-h-[50vh] overflow-y-auto border-t-2 border-dashed border-[var(--line)] bg-white px-4 pt-3 pb-3">
+      <div className="safe-bottom scroll-area max-h-[52vh] overflow-y-auto border-t-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 pt-3 pb-3">
         <div className="mx-auto max-w-md space-y-2.5">
-          {/* Keep Border vs Photo Only + Auto WB */}
+          {/* Keep Border vs Photo Only + On-Demand 2x AI Super-Resolution Button */}
           <div className="flex items-center gap-2">
             <div className="seg flex-1">
               <button
                 type="button"
-                onClick={() => updateActiveCropMode('full')}
+                onClick={() => {
+                  clearAiResult();
+                  updateActiveCropMode('full');
+                }}
                 className={item.cropMode === 'full' ? 'on' : ''}
               >
                 <Frame className="h-3.5 w-3.5" />
@@ -218,13 +323,48 @@ export const EnhancePanel: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => updateActiveCropMode('photo')}
+                onClick={() => {
+                  clearAiResult();
+                  updateActiveCropMode('photo');
+                }}
                 className={item.cropMode === 'photo' ? 'on' : ''}
               >
                 <ImageIcon className="h-3.5 w-3.5" />
                 <span>{t.cropPhotoOnly}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={aiBusy || saving || !imageLoaded}
+              onClick={() => void handleRunAiUpscale()}
+              className={`flex min-h-[40px] shrink-0 items-center gap-1 rounded-full border-2 px-3 text-xs font-black transition active:scale-95 disabled:opacity-50 ${
+                aiBlob
+                  ? 'border-[#159a7c] bg-[var(--mint-soft)] text-[#159a7c]'
+                  : 'border-[var(--pink-deep)] bg-[var(--pink-soft)] text-[var(--pink-deep)]'
+              }`}
+            >
+              {aiBusy ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>
+                    {aiProgress?.stage === 'loading'
+                      ? '載入模型…'
+                      : `${aiProgress?.done ?? 0}/${aiProgress?.total ?? 1}`}
+                  </span>
+                </>
+              ) : aiBlob ? (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>已高清 ✓</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI 高清 2×</span>
+                </>
+              )}
+            </button>
           </div>
 
           {/* White-Border Auto WB Switch */}
@@ -243,27 +383,28 @@ export const EnhancePanel: React.FC = () => {
               aria-checked={item.enhance.autoWhiteBalance}
               aria-label={t.autoWbTitle}
               onClick={() =>
-                updateActiveEnhance({ autoWhiteBalance: !item.enhance.autoWhiteBalance })
+                applyEnhancePatch({ autoWhiteBalance: !item.enhance.autoWhiteBalance })
               }
               className="switch"
             />
           </div>
 
-          {/* Presets + Format */}
+          {/* 4 Presets (including Anti-Glare HD!) + Format */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setActivePreset('natural');
-                  updateActiveEnhance({
+                  applyEnhancePatch({
                     autoWhiteBalance: true,
                     exposure: 0.06,
                     contrast: 0.08,
                     warmth: 0,
                     saturation: 0.06,
                     shadowLift: 0.14,
-                    sharpen: 0.25,
+                    sharpen: 0.28,
+                    dehaze: 0.12,
                   });
                 }}
                 className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
@@ -275,15 +416,37 @@ export const EnhancePanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setActivePreset('antiglare');
+                  applyEnhancePatch({
+                    autoWhiteBalance: true,
+                    exposure: 0.04,
+                    contrast: 0.16,
+                    warmth: -0.02,
+                    saturation: 0.1,
+                    shadowLift: 0.18,
+                    sharpen: 0.55,
+                    dehaze: 0.52,
+                  });
+                }}
+                className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
+                  activePreset === 'antiglare' ? 'on' : ''
+                }`}
+              >
+                去反光高清
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setActivePreset('clear');
-                  updateActiveEnhance({
+                  applyEnhancePatch({
                     autoWhiteBalance: true,
                     exposure: 0.16,
                     contrast: 0.12,
                     warmth: -0.06,
                     saturation: 0.12,
                     shadowLift: 0.22,
-                    sharpen: 0.35,
+                    sharpen: 0.38,
+                    dehaze: 0.24,
                   });
                 }}
                 className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
@@ -296,14 +459,15 @@ export const EnhancePanel: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setActivePreset('warm');
-                  updateActiveEnhance({
+                  applyEnhancePatch({
                     autoWhiteBalance: false,
                     exposure: 0.05,
                     contrast: 0.14,
                     warmth: 0.22,
                     saturation: -0.05,
                     shadowLift: 0.1,
-                    sharpen: 0.18,
+                    sharpen: 0.2,
+                    dehaze: 0.1,
                   });
                 }}
                 className={`chip pink min-h-[34px] px-3 py-1 text-xs ${
@@ -319,7 +483,10 @@ export const EnhancePanel: React.FC = () => {
                 <button
                   key={spec.id}
                   type="button"
-                  onClick={() => updateActiveFormat(spec.id)}
+                  onClick={() => {
+                    clearAiResult();
+                    updateActiveFormat(spec.id);
+                  }}
                   className={`chip min-h-[32px] px-2.5 py-0.5 text-[11px] ${
                     item.formatId === spec.id ? 'on' : ''
                   }`}
@@ -330,7 +497,7 @@ export const EnhancePanel: React.FC = () => {
             </div>
           </div>
 
-          {/* 6 Sliders Selector + Active Range */}
+          {/* 7 Sliders Selector + Active Range */}
           <div className="chips scroll">
             {SLIDERS.map((s) => (
               <button
@@ -341,14 +508,14 @@ export const EnhancePanel: React.FC = () => {
                   activeSlider === s.key ? 'on' : ''
                 }`}
               >
-                {t[s.labelKey]}
+                {getSliderLabel(s)}
               </button>
             ))}
           </div>
 
           <div className="flex items-center gap-3 px-1">
-            <span className="w-12 text-xs font-black text-[var(--muted)]">
-              {t[activeConfig.labelKey]}
+            <span className="w-14 text-xs font-black text-[var(--muted)]">
+              {getSliderLabel(activeConfig)}
             </span>
             <input
               type="range"
@@ -358,7 +525,7 @@ export const EnhancePanel: React.FC = () => {
               value={currentValue}
               onChange={(e) => {
                 setActivePreset(null);
-                updateActiveEnhance({ [activeConfig.key]: parseFloat(e.target.value) });
+                applyEnhancePatch({ [activeConfig.key]: parseFloat(e.target.value) });
               }}
               className="h-2 flex-1 accent-[var(--pink-deep)]"
             />
@@ -371,7 +538,7 @@ export const EnhancePanel: React.FC = () => {
           <div className="grid grid-cols-[auto_1fr] gap-2.5 pt-1">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || aiBusy}
               onClick={handleInstantExport}
               className="btn ghost sm w-auto px-4"
             >
@@ -381,7 +548,7 @@ export const EnhancePanel: React.FC = () => {
 
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || aiBusy}
               onClick={handleSaveToQueue}
               className="btn sm"
             >
@@ -390,7 +557,7 @@ export const EnhancePanel: React.FC = () => {
               ) : (
                 <Check className="h-4 w-4" />
               )}
-              <span>{t.btnDoneAddToQueue}</span>
+              <span>{fillPendingId ? '完成並補相 ♡' : t.btnDoneAddToQueue}</span>
             </button>
           </div>
         </div>

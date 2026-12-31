@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "copy-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/ort/",
-    "download-model": "mkdir -p public/models && curl -fL -o public/models/docaligner.onnx https://huggingface.co/kittypdf/DocAligner-ONNX/resolve/main/docaligner-lcnet100.onnx"
+    "download-model": "mkdir -p public/models && curl -fL -o public/models/docaligner.onnx https://huggingface.co/kittypdf/DocAligner-ONNX/resolve/main/docaligner-lcnet100.onnx && curl -fL -o public/models/upscaler-span2x.onnx https://huggingface.co/notaneimu/onnx-image-models/resolve/main/2x-spanx2-ch48.onnx"
   },
   "dependencies": {
     "dexie": "^4.4.7",
