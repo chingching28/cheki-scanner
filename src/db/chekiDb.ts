@@ -95,6 +95,8 @@ export interface TicketRecord {
   createdAt: number;
   ticketType?: TicketType;
   title: string;
+  oshiId?: string;
+  memberName?: string;
   groupName: string;
   unit: string;
   balance: number;

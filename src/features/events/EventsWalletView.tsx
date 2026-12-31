@@ -508,7 +508,9 @@ export const EventsWalletView: React.FC = () => {
       createdAt: Date.now(),
       ticketType: tkType,
       title: resolvedTitle,
-      groupName: tkOshiSel.groupName.trim() || tkOshiSel.memberName.trim(),
+      oshiId: tkOshiSel.oshiId || undefined,
+      memberName: tkOshiSel.memberName.trim() || undefined,
+      groupName: tkOshiSel.groupName.trim(),
       unit: tkUnit.trim() || (tkType === 'point' ? 'pt' : '張'),
       balance: bal,
       expiresAt: tkExpires,
@@ -1205,6 +1207,13 @@ export const EventsWalletView: React.FC = () => {
                 tickets.map((tk) => {
                   const last = tk.history[tk.history.length - 1];
                   const tkTypeVal: TicketType = tk.ticketType ?? 'other';
+                  const matchedOshi = tk.oshiId
+                    ? oshis.find((o) => o.id === tk.oshiId)
+                    : tk.memberName
+                      ? oshis.find((o) => o.name.trim() === tk.memberName?.trim())
+                      : undefined;
+                  const oshiDisplayName = tk.memberName?.trim() || matchedOshi?.name?.trim() || '';
+                  const primaryOwner = oshiDisplayName || tk.groupName;
                   return (
                     <div key={tk.id} className="card-white space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
@@ -1213,6 +1222,18 @@ export const EventsWalletView: React.FC = () => {
                             <span className={`pill ${TICKET_TYPE_COLORS[tkTypeVal]}`}>
                               {t.walletTypes[tkTypeVal]}
                             </span>
+                            {oshiDisplayName && (
+                              <span className="pill sky inline-flex items-center gap-1">
+                                {matchedOshi?.color && (
+                                  <span
+                                    className="inline-block h-2 w-2 rounded-full"
+                                    style={{ background: matchedOshi.color }}
+                                  />
+                                )}
+                                {oshiDisplayName}
+                                {tk.groupName ? `（${tk.groupName}）` : ''}
+                              </span>
+                            )}
                             <span className={`pill ${tk.expiresAt ? 'butter' : 'mint'}`}>
                               {tk.expiresAt
                                 ? `${tk.expiresAt} ${t.walletExpires}`
@@ -1225,7 +1246,7 @@ export const EventsWalletView: React.FC = () => {
                             )}
                           </div>
                           <b className="text-[15px] font-black text-[var(--ink)]">
-                            {tk.groupName ? `${tk.groupName} · ` : ''}
+                            {primaryOwner ? `${primaryOwner} · ` : ''}
                             {tk.title}
                           </b>
                         </div>
