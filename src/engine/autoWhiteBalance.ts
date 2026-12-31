@@ -92,6 +92,28 @@ export function computeWhiteBorderAWB(
 
   if (avgR < 40 || avgG < 40 || avgB < 40) return NEUTRAL_WB_GAINS;
 
+  // Guard for non-white Instax borders (pastel, rainbow, mermaid, black, patterned):
+  // Only apply white-border AWB if the sampled chin is actually bright & near-neutral white.
+  const maxC = Math.max(avgR, avgG, avgB);
+  const minC = Math.min(avgR, avgG, avgB);
+  const saturation = maxC > 0 ? (maxC - minC) / maxC : 0;
+  if (avgLuma < 135 || saturation > 0.14) {
+    return NEUTRAL_WB_GAINS;
+  }
+
+  // Also check left-vs-right color shift (gradient/rainbow borders change hue across the chin)
+  let hueSpread = 0;
+  for (let i = start; i < end; i++) {
+    const s = samples[i];
+    const dr = s.r - avgR;
+    const dg = s.g - avgG;
+    const db = s.b - avgB;
+    hueSpread += Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+  if (hueSpread / count > 26) {
+    return NEUTRAL_WB_GAINS;
+  }
+
   // Blend 75% toward neutral white so we preserve pleasant natural warmth without over-correcting
   const strength = 0.75;
   const clampGain = (val: number) => Math.max(0.72, Math.min(1.38, val));

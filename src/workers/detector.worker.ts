@@ -352,18 +352,20 @@ function detectChekiBorder(
     const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
 
     if (isWhiteOnWhite) {
-      // On a light/white table, segment the dark/colored inner Instax photo cleanly
-      if (luma > bgLuma - 28 && chroma < 28) {
+      // On a light/white background, mark pixels close to the white background as bg.
+      // Colored/pastel/black Instax borders have chroma >= 20 or darker luma, so they stay foreground!
+      if (luma > bgLuma - 22 && chroma < 20 && dist < 30) {
         isBg[i] = 1;
       }
     } else {
-      // On a colored/dark table, bright neutral white paper is strongly NOT background
+      // On a colored/wood/dark background, ANY border (white, pastel, rainbow, black) that differs
+      // clearly from the background RGB stays foreground; do NOT treat high-chroma borders as wood!
       const isWhitePaper =
         luma > 175 &&
         chroma < 26 &&
         (bgChroma > 32 || bgLuma < 145);
 
-      if (!isWhitePaper && (dist < 62 || (bgChroma > 35 && chroma > 35))) {
+      if (!isWhitePaper && dist < 44) {
         isBg[i] = 1;
       }
     }
@@ -483,61 +485,95 @@ function detectChekiBorder(
   }
 
   let quad = orderQuadCorners([tl, tr, br, bl]);
+  let didWowExpand = false;
 
-  // If white-on-white mode segmented the inner photo window, expand outward to the exact
-  // physical outer Instax card border using millimeter ratios!
+  // In white-on-white mode, only expand outward if the segmented quad is the INNER dark photo
+  // (meaning the outer white border blended into the white background).
+  // If the card has a COLORED / PASTEL / RAINBOW border, the outer border is ALREADY inside `quad`!
   if (isWhiteOnWhite && isValidConvexQuad(quad, 0.05)) {
     const [qTL, qTR, qBR, qBL] = quad;
-    // Estimate inner photo aspect ratio in pixel space
-    const innerW =
-      (Math.hypot((qTR.x - qTL.x) * srcW, (qTR.y - qTL.y) * srcH) +
-        Math.hypot((qBR.x - qBL.x) * srcW, (qBR.y - qBL.y) * srcH)) *
-      0.5;
-    const innerH =
-      (Math.hypot((qBL.x - qTL.x) * srcW, (qBL.y - qTL.y) * srcH) +
-        Math.hypot((qBR.x - qTR.x) * srcW, (qBR.y - qTR.y) * srcH)) *
-      0.5;
-    const ratio = innerH > 1 ? innerW / innerH : 0.74;
 
-    // Select Instax physical margin ratios relative to inner photo size
-    let mLeft = 4 / 46;
-    let mRight = 4 / 46;
-    let mTop = 7 / 62;
-    let mBottom = 17 / 62;
-    if (ratio > 1.25) {
-      // Wide (99x62 inside 108x86)
-      mLeft = 4.5 / 99;
-      mRight = 4.5 / 99;
-    } else if (ratio > 0.88) {
-      // Square (62x62 inside 72x86)
-      mLeft = 5 / 62;
-      mRight = 5 / 62;
+    // Sample the bottom chin strip inside `quad` (v = 0.86..0.96, u = 0.2..0.8)
+    let chinChromaSum = 0;
+    let chinLumaSum = 0;
+    let chinSamples = 0;
+    for (let iu = 0; iu < 8; iu++) {
+      const u = 0.2 + (iu / 7) * 0.6;
+      for (let iv = 0; iv < 3; iv++) {
+        const v = 0.86 + (iv / 2) * 0.1;
+        const tx = qTL.x + (qTR.x - qTL.x) * u;
+        const ty = qTL.y + (qTR.y - qTL.y) * u;
+        const bx = qBL.x + (qBR.x - qBL.x) * u;
+        const by = qBL.y + (qBR.y - qBL.y) * u;
+        const sx = Math.max(0, Math.min(w - 1, Math.round((tx + (bx - tx) * v) * (w - 1))));
+        const sy = Math.max(0, Math.min(h - 1, Math.round((ty + (by - ty) * v) * (h - 1))));
+        const idx = sy * w + sx;
+        const r = rBuf[idx];
+        const g = gBuf[idx];
+        const b = bBuf[idx];
+        chinChromaSum += Math.max(r, g, b) - Math.min(r, g, b);
+        chinLumaSum += 0.299 * r + 0.587 * g + 0.114 * b;
+        chinSamples++;
+      }
     }
+    const avgChinChroma = chinSamples > 0 ? chinChromaSum / chinSamples : 0;
+    const avgChinLuma = chinSamples > 0 ? chinLumaSum / chinSamples : 0;
+    // Colored/pastel/rainbow border already captured inside `quad` -> bright + colorful chin
+    const hasColoredOuterBorder = avgChinLuma > 125 && avgChinChroma >= 18;
 
-    const clamp = (v: number) => Math.max(0.005, Math.min(0.995, v));
-    const topVec = { x: qTR.x - qTL.x, y: qTR.y - qTL.y };
-    const botVec = { x: qBR.x - qBL.x, y: qBR.y - qBL.y };
-    const leftVec = { x: qBL.x - qTL.x, y: qBL.y - qTL.y };
-    const rightVec = { x: qBR.x - qTR.x, y: qBR.y - qTR.y };
+    if (!hasColoredOuterBorder) {
+      didWowExpand = true;
+      // Estimate inner photo aspect ratio in pixel space
+      const innerW =
+        (Math.hypot((qTR.x - qTL.x) * srcW, (qTR.y - qTL.y) * srcH) +
+          Math.hypot((qBR.x - qBL.x) * srcW, (qBR.y - qBL.y) * srcH)) *
+        0.5;
+      const innerH =
+        (Math.hypot((qBL.x - qTL.x) * srcW, (qBL.y - qTL.y) * srcH) +
+          Math.hypot((qBR.x - qTR.x) * srcW, (qBR.y - qTR.y) * srcH)) *
+        0.5;
+      const ratio = innerH > 1 ? innerW / innerH : 0.74;
 
-    quad = [
-      {
-        x: clamp(qTL.x - topVec.x * mLeft - leftVec.x * mTop),
-        y: clamp(qTL.y - topVec.y * mLeft - leftVec.y * mTop),
-      },
-      {
-        x: clamp(qTR.x + topVec.x * mRight - rightVec.x * mTop),
-        y: clamp(qTR.y + topVec.y * mRight - rightVec.y * mTop),
-      },
-      {
-        x: clamp(qBR.x + botVec.x * mRight + rightVec.x * mBottom),
-        y: clamp(qBR.y + botVec.y * mRight + rightVec.y * mBottom),
-      },
-      {
-        x: clamp(qBL.x - botVec.x * mLeft + leftVec.x * mBottom),
-        y: clamp(qBL.y - botVec.y * mLeft + leftVec.y * mBottom),
-      },
-    ];
+      // Select Instax physical margin ratios relative to inner photo size
+      let mLeft = 4 / 46;
+      let mRight = 4 / 46;
+      let mTop = 7 / 62;
+      let mBottom = 17 / 62;
+      if (ratio > 1.25) {
+        // Wide (99x62 inside 108x86)
+        mLeft = 4.5 / 99;
+        mRight = 4.5 / 99;
+      } else if (ratio > 0.88) {
+        // Square (62x62 inside 72x86)
+        mLeft = 5 / 62;
+        mRight = 5 / 62;
+      }
+
+      const clamp = (v: number) => Math.max(0.005, Math.min(0.995, v));
+      const topVec = { x: qTR.x - qTL.x, y: qTR.y - qTL.y };
+      const botVec = { x: qBR.x - qBL.x, y: qBR.y - qBL.y };
+      const leftVec = { x: qBL.x - qTL.x, y: qBL.y - qTL.y };
+      const rightVec = { x: qBR.x - qTR.x, y: qBR.y - qTR.y };
+
+      quad = [
+        {
+          x: clamp(qTL.x - topVec.x * mLeft - leftVec.x * mTop),
+          y: clamp(qTL.y - topVec.y * mLeft - leftVec.y * mTop),
+        },
+        {
+          x: clamp(qTR.x + topVec.x * mRight - rightVec.x * mTop),
+          y: clamp(qTR.y + topVec.y * mRight - rightVec.y * mTop),
+        },
+        {
+          x: clamp(qBR.x + botVec.x * mRight + rightVec.x * mBottom),
+          y: clamp(qBR.y + botVec.y * mRight + rightVec.y * mBottom),
+        },
+        {
+          x: clamp(qBL.x - botVec.x * mLeft + leftVec.x * mBottom),
+          y: clamp(qBL.y - botVec.y * mLeft + leftVec.y * mBottom),
+        },
+      ];
+    }
   }
 
   const valid = isValidConvexQuad(quad, 0.06);
@@ -545,7 +581,7 @@ function detectChekiBorder(
     quad: valid ? quad : getDefaultQuad(),
     confidence: valid ? 0.78 : 0,
     detected: valid,
-    debug: `${isWhiteOnWhite ? 'wow-expand' : 'border'}: area=${(areaRatio * 100).toFixed(0)}%`,
+    debug: `${didWowExpand ? 'wow-expand' : 'border'}: area=${(areaRatio * 100).toFixed(0)}%`,
   };
 }
 
