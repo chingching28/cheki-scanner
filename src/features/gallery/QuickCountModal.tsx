@@ -104,13 +104,13 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
         <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
           <div>
             <h2 className="round text-[18px] font-black text-[var(--ink)]">
-              先記數，之後補相
+              先記數
             </h2>
             <p className="text-[11px] font-semibold text-[var(--muted)]">
-              只需填數量，10 秒記低現場張數 ♡
+              之後補相 · 只需填數量，10 秒記低現場張數 ♡
             </p>
           </div>
-          <button type="button" onClick={onClose} className="iconbtn">
+          <button type="button" onClick={onClose} aria-label="關閉" className="iconbtn">
             <X className="h-5 w-5" />
           </button>
         </div>

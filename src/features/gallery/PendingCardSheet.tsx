@@ -18,6 +18,7 @@ import { ChekiRecord, EventRecord, OshiProfile, chekiDb } from '../../db/chekiDb
 import { chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { useSettingsStore } from '../../store/settingsStore';
 import { processBatchFiles } from '../import/batchImport';
 
 interface PendingCardSheetProps {
@@ -32,6 +33,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
   onUpdated,
 }) => {
   const { t } = useT();
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const setFillPendingId = useScanStore((s) => s.setFillPendingId);
   const setScreen = useScanStore((s) => s.setScreen);
 
@@ -52,7 +54,14 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
     groupName: record.groupName,
   });
   const [eventDate, setEventDate] = useState(record.eventDate);
+  const [eventId, setEventId] = useState(record.eventId ?? '');
   const [eventName, setEventName] = useState(record.eventName);
+  const [priceRaw, setPriceRaw] = useState(
+    record.price !== undefined ? String(record.price) : '',
+  );
+  const [memo, setMemo] = useState(record.memo ?? '');
+  const [syncExpensePrice, setSyncExpensePrice] = useState(true);
+  const [syncExpenseQty, setSyncExpenseQty] = useState(true);
   const [targetQty, setTargetQty] = useState(1);
 
   useEffect(() => {
@@ -117,19 +126,30 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
     e.preventDefault();
     setBusy(true);
     try {
+      const parsedPrice =
+        priceRaw.trim() !== '' && !Number.isNaN(parseFloat(priceRaw))
+          ? Math.max(0, parseFloat(priceRaw))
+          : null;
       if (applyToBatch && record.countBatchId) {
         await chekiRepository.updateBatchMeta(record.countBatchId, {
           memberName: oshiSel.memberName,
           groupName: oshiSel.groupName,
+          eventId: eventId || '',
           eventName,
           eventDate,
+          price: parsedPrice,
+          memo,
+          syncLinkedExpense: linkedExpenseCount > 0 && syncExpensePrice,
         });
       } else {
         await chekiRepository.updateMeta(record.id, {
           memberName: oshiSel.memberName,
           groupName: oshiSel.groupName,
+          eventId: eventId || undefined,
           eventName,
           eventDate,
+          price: parsedPrice === null ? undefined : parsedPrice,
+          memo: memo.trim(),
         });
       }
       onUpdated();
@@ -146,13 +166,19 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
       const diff = batchRows.length - targetQty;
       const warn =
         linkedExpenseCount > 0
-          ? `將會刪除 ${diff} 張未補相記錄並令收藏總數減少（已補相嘅唔受影響；關聯記帳唔會自動刪除）。確定？`
-          : `將會刪除 ${diff} 張未補相記錄並令收藏總數減少（已補相嘅唔受影響）。確定？`;
+          ? syncExpenseQty
+            ? `將會刪除 ${diff} 張未補相記錄並令收藏總數減少，並同步調整連結記帳數量同金額（已補相唔受影響）。確定？`
+            : `將會刪除 ${diff} 張未補相記錄並令收藏總數減少（已補相唔受影響；連結記帳保持原狀）。確定？`
+          : `將會刪除 ${diff} 張未補相記錄並令收藏總數減少（已補相唔受影響）。確定？`;
       if (!window.confirm(warn)) return;
     }
     setBusy(true);
     try {
-      const res = await chekiRepository.adjustBatchCount(record.countBatchId, targetQty);
+      const res = await chekiRepository.adjustBatchCount(
+        record.countBatchId,
+        targetQty,
+        linkedExpenseCount > 0 && syncExpenseQty,
+      );
       onUpdated(res.removed.length > 0 ? res.removed : undefined);
       onClose();
     } finally {
@@ -199,7 +225,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                 : ''}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="iconbtn">
+          <button type="button" onClick={onClose} aria-label="關閉" className="iconbtn">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -298,25 +324,79 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                 addOshiLabel={t.oshiAddBtn}
               />
 
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="date"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                  className="input"
-                />
-                <select
-                  value={eventName}
-                  onChange={(e) => setEventName(e.target.value)}
-                  className="input"
-                >
-                  <option value="">唔揀活動</option>
-                  {events.slice(0, 25).map((ev) => (
-                    <option key={ev.id} value={ev.title}>
-                      {ev.date} {ev.title}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2.5">
+                <div>
+                  <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                    活動 / 收藏日期
+                  </label>
+                  <input
+                    type="date"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                    活動（可選）
+                  </label>
+                  <select
+                    value={eventId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setEventId(id);
+                      const found = events.find((ev) => ev.id === id);
+                      setEventName(found ? found.title : '');
+                      if (found?.date) setEventDate(found.date);
+                    }}
+                    className="input"
+                  >
+                    <option value="">唔揀活動</option>
+                    {events.slice(0, 25).map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.date} {ev.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                    單價（可選 · {currencySymbol}）
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    inputMode="decimal"
+                    value={priceRaw}
+                    onChange={(e) => setPriceRaw(e.target.value)}
+                    placeholder="唔填則跟推預設價"
+                    className="input"
+                  />
+                </div>
+                {applyToBatch && linkedExpenseCount > 0 && (
+                  <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-3 py-2 text-xs font-black text-[var(--ink)]">
+                    <span>同時更新連結記帳金額？</span>
+                    <input
+                      type="checkbox"
+                      checked={syncExpensePrice}
+                      onChange={(e) => setSyncExpensePrice(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--pink-deep)]"
+                    />
+                  </label>
+                )}
+                <div>
+                  <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
+                    備註（可選）
+                  </label>
+                  <input
+                    type="text"
+                    value={memo}
+                    onChange={(e) => setMemo(e.target.value)}
+                    placeholder="例如：第一部特典會、生誕服裝"
+                    className="input"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-[1fr_2fr] gap-2.5">
@@ -343,6 +423,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
               <div className="flex items-center justify-center gap-3 py-2">
                 <button
                   type="button"
+                  aria-label="減少數量"
                   onClick={() => setTargetQty((q) => Math.max(completeInBatch.length, q - 1))}
                   className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--line)] bg-white text-[var(--ink)]"
                 >
@@ -351,12 +432,35 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                 <span className="round text-3xl font-black text-[var(--ink)]">{targetQty}</span>
                 <button
                   type="button"
+                  aria-label="增加數量"
                   onClick={() => setTargetQty((q) => Math.min(999, q + 1))}
                   className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--pink-deep)] bg-[var(--pink)] text-white"
                 >
                   <Plus className="h-5 w-5" />
                 </button>
               </div>
+              {linkedExpenseCount > 0 && (
+                <div className="flex items-center justify-between rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-3 py-2">
+                  <div>
+                    <span className="block text-xs font-black text-[var(--ink)]">
+                      同時調整連結記帳數量／金額
+                    </span>
+                    <span className="text-[11px] font-bold text-[var(--muted)]">
+                      {syncExpenseQty
+                        ? `記帳數量會同步改為 ${targetQty} 張`
+                        : '只改收藏數量，連結記帳維持原狀'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={syncExpenseQty}
+                    aria-label="同時調整連結記帳數量同金額"
+                    onClick={() => setSyncExpenseQty((v) => !v)}
+                    className="switch"
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-[1fr_2fr] gap-2.5">
                 <button
                   type="button"

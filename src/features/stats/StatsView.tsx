@@ -164,7 +164,7 @@ export const StatsView: React.FC = () => {
   }, [summary.groups]);
 
   // Filtered ranking records (by itemType & group) for the Chekiroku-style ranking section
-  const { rankedMembers, rankedGroups, rankTotalCount } = useMemo(() => {
+  const { rankedMembers, rankedGroups, rankTotalCount, rankPendingCount } = useMemo(() => {
     const periodRecords = records.filter((r) => matchesPeriod(r.eventDate || '', periodFilter));
     const filtered = periodRecords.filter((r) => {
       if (rankItemType !== 'all' && (r.itemType ?? 'cheki') !== rankItemType) return false;
@@ -176,6 +176,7 @@ export const StatsView: React.FC = () => {
     });
 
     const total = filtered.length;
+    const pendingTotal = filtered.filter((r) => isPendingPhoto(r)).length;
 
     // Member ranking (tie-aware competition ranks)
     const mMap = new Map<string, { list: ChekiListItem[]; groupName: string }>();
@@ -227,6 +228,7 @@ export const StatsView: React.FC = () => {
       rankedMembers: assignCompetitionRanks(rawM) as MemberStat[],
       rankedGroups: assignCompetitionRanks(rawG),
       rankTotalCount: total,
+      rankPendingCount: pendingTotal,
     };
   }, [records, periodFilter, rankItemType, rankGroupFilter, summary.members]);
 
@@ -389,17 +391,24 @@ export const StatsView: React.FC = () => {
                   ✦ {t.memoriesHeroLabel} · {periodLabel}
                 </span>
                 <h2 className="round mt-1.5 text-[20px] font-black leading-snug">
-                  共 {summary.totalChekis} 張拍立得 · 參加咗 {summary.uniqueEvents} 場活動 ♡
+                  總收藏 {summary.totalChekis}
+                  {summary.pendingChekis > 0 ? `（待補相 ${summary.pendingChekis}）` : ''} · 參加咗{' '}
+                  {summary.uniqueEvents} 場活動 ♡
                 </h2>
                 {summary.pendingChekis > 0 && (
                   <p className="mt-1 text-xs font-bold text-white/90">
-                    仲有 {summary.pendingChekis} 張待補相，補齊會加入相片回憶 ♡
+                    已有相 {summary.completeChekis} 張 · 待補相 {summary.pendingChekis}{' '}
+                    張（補齊相片後會自動加入相片回憶 ♡）
                   </p>
                 )}
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">{summary.totalChekis}</b>
-                    <span className="text-[10.5px] font-black">拍立得總數</span>
+                    <span className="text-[10.5px] font-black">
+                      {summary.pendingChekis > 0
+                        ? `總收藏 (待補 ${summary.pendingChekis})`
+                        : '總收藏'}
+                    </span>
                   </div>
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">{summary.uniqueEvents}</b>
@@ -646,10 +655,11 @@ export const StatsView: React.FC = () => {
                     </select>
                   )}
 
-                  <div className="ml-auto inline-flex items-center gap-2 rounded-full bg-[var(--pink-soft)] px-3 py-1 text-[11px] font-black text-[var(--pink-deep)]">
+                  <div className="ml-auto inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[var(--pink-soft)] px-3 py-1 text-[11px] font-black text-[var(--pink-deep)]">
                     <span className="inline-flex items-center gap-1">
                       <BarChart3 className="h-3 w-3" />
                       共 {rankTotalCount} 張
+                      {rankPendingCount > 0 ? `（待補相 ${rankPendingCount}）` : ''}
                     </span>
                     <span>·</span>
                     <span>
@@ -721,6 +731,11 @@ export const StatsView: React.FC = () => {
                                       張
                                     </span>
                                   </span>
+                                  {m.pendingCount > 0 && (
+                                    <span className="mt-0.5 text-[9.5px] font-black text-[#b57a06]">
+                                      待補相 {m.pendingCount}
+                                    </span>
+                                  )}
                                 </button>
                               );
                             },

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calculator,
   Calendar,
@@ -146,6 +146,9 @@ export const EventsWalletView: React.FC = () => {
   const setMonthlyBudget = useSettingsStore((s) => s.setMonthlyBudget);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const setCurrencySymbol = useSettingsStore((s) => s.setCurrencySymbol);
+  const calendarYear = useSettingsStore((s) => s.calendarYear);
+  const calendarMonth = useSettingsStore((s) => s.calendarMonth);
+  const setCalendarMonth = useSettingsStore((s) => s.setCalendarMonth);
 
   const calendarJumpMonth = useScanStore((s) => s.calendarJumpMonth);
   const setCalendarJumpMonth = useScanStore((s) => s.setCalendarJumpMonth);
@@ -156,6 +159,27 @@ export const EventsWalletView: React.FC = () => {
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [chekis, setChekis] = useState<ChekiListItem[]>([]);
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
+
+  // Unified 6-second Undo toast for Events, Expenses, Tickets, and Pending Chekis (P0-3)
+  const [undoToast, setUndoToast] = useState<{
+    message: string;
+    onUndo: () => Promise<void>;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const pushUndoToast = useCallback((message: string, onUndo: () => Promise<void>) => {
+    setUndoToast({ message, onUndo });
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+    }, 6000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   // Event / Day Photo Drawer
   const [inspectPhotos, setInspectPhotos] = useState<{
@@ -168,20 +192,21 @@ export const EventsWalletView: React.FC = () => {
   const [pendingCheki, setPendingCheki] = useState<ChekiRecord | null>(null);
 
   const todayStr = useMemo(() => toLocalDateStr(new Date()), []);
-  const [calMonth, setCalMonth] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  });
+  // P1-5: Shared persisted month state (survives tab switches AND reload via localStorage)
+  const calMonth = useMemo(
+    () => ({ year: calendarYear, month: calendarMonth }),
+    [calendarYear, calendarMonth],
+  );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   // Sync month if jumped from Gallery ("喺月曆睇")
   useEffect(() => {
     if (calendarJumpMonth) {
-      setCalMonth(calendarJumpMonth);
+      setCalendarMonth(calendarJumpMonth.year, calendarJumpMonth.month);
       setSubTab('events');
       setCalendarJumpMonth(null);
     }
-  }, [calendarJumpMonth, setCalendarJumpMonth]);
+  }, [calendarJumpMonth, setCalendarJumpMonth, setCalendarMonth]);
 
   // Quick-Count shortcut from Calendar
   const [quickCountTarget, setQuickCountTarget] = useState<{
@@ -284,6 +309,32 @@ export const EventsWalletView: React.FC = () => {
     return map;
   }, [expenses]);
 
+  // P0-2: Strictly count Chekis linked to an eventId (NEVER guess by same-day date!)
+  const linkedByEvent = useMemo(() => {
+    const map = new Map<string, { complete: number; pending: number }>();
+    for (const c of chekis) {
+      if (!c.eventId) continue;
+      const entry = map.get(c.eventId) ?? { complete: 0, pending: 0 };
+      if (isPendingPhoto(c)) entry.pending++;
+      else entry.complete++;
+      map.set(c.eventId, entry);
+    }
+    return map;
+  }, [chekis]);
+
+  // Same-day unlinked Chekis (shown as an optional link prompt, never counted automatically)
+  const unlinkedByDate = useMemo(() => {
+    const map = new Map<string, ChekiListItem[]>();
+    for (const c of chekis) {
+      if (c.eventId) continue;
+      const d = c.eventDate || toLocalDateStr(new Date(c.createdAt));
+      const arr = map.get(d) ?? [];
+      arr.push(c);
+      map.set(d, arr);
+    }
+    return map;
+  }, [chekis]);
+
   // Shared month key for Calendar & Spending (Spec 2.2)
   const monthKey = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, '0')}`;
   const monthExpenses = useMemo(
@@ -372,16 +423,14 @@ export const EventsWalletView: React.FC = () => {
   }, [calMonth]);
 
   const shiftMonth = (delta: number) => {
-    setCalMonth((prev) => {
-      const d = new Date(prev.year, prev.month + delta, 1);
-      return { year: d.getFullYear(), month: d.getMonth() };
-    });
+    const d = new Date(calMonth.year, calMonth.month + delta, 1);
+    setCalendarMonth(d.getFullYear(), d.getMonth());
     setSelectedDate(null);
   };
 
   const jumpToToday = () => {
     const now = new Date();
-    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+    setCalendarMonth(now.getFullYear(), now.getMonth());
     setSelectedDate(todayStr);
   };
 
@@ -413,14 +462,67 @@ export const EventsWalletView: React.FC = () => {
     setShowAddEvent(false);
     const parts = evDate.split('-').map(Number);
     if (parts.length === 3 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
-      setCalMonth({ year: parts[0], month: parts[1] - 1 });
+      setCalendarMonth(parts[0], parts[1] - 1);
       setSelectedDate(evDate);
     }
     await refresh();
   };
 
-  const handleDeleteEvent = async (id: string) => {
-    await chekiDb.events.delete(id);
+  const handleDeleteEvent = async (ev: EventRecord) => {
+    const linkedChekis = await chekiDb.chekis.filter((c) => c.eventId === ev.id).toArray();
+    const linkedExps = await chekiDb.expenses.filter((ex) => ex.eventId === ev.id).toArray();
+    const impactMsg =
+      linkedChekis.length > 0 || linkedExps.length > 0
+        ? `確定刪除活動「${ev.title}」？已連結嘅 ${linkedChekis.length} 張拍立得同 ${linkedExps.length} 筆記帳會完整保留，只會解除活動連結。`
+        : `確定刪除活動「${ev.title}」？`;
+    if (!window.confirm(impactMsg)) return;
+
+    await chekiDb.transaction('rw', chekiDb.events, chekiDb.chekis, chekiDb.expenses, async () => {
+      await chekiDb.events.delete(ev.id);
+      if (linkedChekis.length > 0) {
+        await chekiDb.chekis.bulkPut(
+          linkedChekis.map((c) => ({ ...c, eventId: undefined, updatedAt: Date.now() })),
+        );
+      }
+      if (linkedExps.length > 0) {
+        await chekiDb.expenses.bulkPut(
+          linkedExps.map((ex) => ({ ...ex, eventId: undefined, eventTitle: undefined })),
+        );
+      }
+    });
+    await refresh();
+
+    pushUndoToast(`已刪除活動「${ev.title}」`, async () => {
+      await chekiDb.transaction('rw', chekiDb.events, chekiDb.chekis, chekiDb.expenses, async () => {
+        await chekiDb.events.put(ev);
+        if (linkedChekis.length > 0) {
+          await chekiDb.chekis.bulkPut(linkedChekis);
+        }
+        if (linkedExps.length > 0) {
+          await chekiDb.expenses.bulkPut(linkedExps);
+        }
+      });
+      await refresh();
+    });
+  };
+
+  const handleLinkSameDayToEvent = async (eventId: string, eventTitle: string, date: string) => {
+    const targets = unlinkedByDate.get(date) ?? [];
+    if (targets.length === 0) return;
+    if (
+      !window.confirm(`確定將 ${date} 未連結嘅 ${targets.length} 張拍立得連結到「${eventTitle}」？`)
+    ) {
+      return;
+    }
+    const now = Date.now();
+    await chekiDb.chekis.bulkPut(
+      targets.map((c) => ({
+        ...c,
+        eventId,
+        eventName: c.eventName || eventTitle,
+        updatedAt: now,
+      })),
+    );
     await refresh();
   };
 
@@ -431,7 +533,7 @@ export const EventsWalletView: React.FC = () => {
     const total = Math.round(unit * qty * 100) / 100;
     const linkedEv = events.find((ev) => ev.id === exEventId);
 
-    // Spec 1.7: If category is Cheki and "同時建立待補相記錄" is ON, create N pending records linked by countBatchId
+    // Spec 1.7 + P1-8: Preserve user-typed exTitle even when creating linked pending batch!
     if (exCat === 'cheki' && exCreatePending) {
       await chekiRepository.createPendingBatch({
         quantity: qty,
@@ -445,6 +547,7 @@ export const EventsWalletView: React.FC = () => {
         memo: exNote.trim(),
         unitPrice: unit,
         createExpense: true,
+        expenseTitle: exTitle.trim() || undefined,
       });
     } else {
       await chekiDb.expenses.put({
@@ -474,23 +577,20 @@ export const EventsWalletView: React.FC = () => {
   };
 
   const handleDeleteExpense = async (ex: ExpenseRecord) => {
-    if (ex.countBatchId) {
-      const linkedCount = await chekiDb.chekis
-        .where('countBatchId')
-        .equals(ex.countBatchId)
-        .count();
-      if (linkedCount > 0) {
-        if (
-          !window.confirm(
-            `此記帳關聯咗 ${linkedCount} 張拍立得收藏（刪除記帳唔會自動刪除收藏）。確定只刪除呢筆記帳？`,
-          )
-        ) {
-          return;
-        }
-      }
-    }
+    const linkedCount = ex.countBatchId
+      ? await chekiDb.chekis.where('countBatchId').equals(ex.countBatchId).count()
+      : 0;
+    const msg =
+      linkedCount > 0
+        ? `確定刪除記帳「${ex.title}」？關聯嘅 ${linkedCount} 張拍立得收藏會完整保留。`
+        : `確定刪除記帳「${ex.title}」？`;
+    if (!window.confirm(msg)) return;
     await chekiDb.expenses.delete(ex.id);
     await refresh();
+    pushUndoToast(`已刪除記帳「${ex.title}」`, async () => {
+      await chekiDb.expenses.put(ex);
+      await refresh();
+    });
   };
 
   const handleSaveBudget = (e: React.FormEvent) => {
@@ -536,9 +636,16 @@ export const EventsWalletView: React.FC = () => {
     await refresh();
   };
 
-  const handleDeleteTicket = async (id: string) => {
-    await chekiDb.tickets.delete(id);
+  const handleDeleteTicket = async (tk: TicketRecord) => {
+    if (!window.confirm(`確定刪除特典券「${tk.title}」（剩餘 ${tk.balance} ${tk.unit}）？`)) {
+      return;
+    }
+    await chekiDb.tickets.delete(tk.id);
     await refresh();
+    pushUndoToast(`已刪除特典券「${tk.title}」`, async () => {
+      await chekiDb.tickets.put(tk);
+      await refresh();
+    });
   };
 
   const upcomingEvents = events.filter((e) => e.date >= todayStr);
@@ -560,8 +667,9 @@ export const EventsWalletView: React.FC = () => {
   const renderEventCard = (ev: EventRecord, opts?: { muted?: boolean; hideDate?: boolean }) => {
     const cat = ev.category ?? 'live';
     const cost = expenseSumByEvent.get(ev.id) ?? 0;
-    const dayPhotoCount =
-      (completeByDate.get(ev.date) ?? 0) + (pendingByDate.get(ev.date) ?? 0);
+    const linkedStats = linkedByEvent.get(ev.id) ?? { complete: 0, pending: 0 };
+    const linkedTotal = linkedStats.complete + linkedStats.pending;
+    const sameDayUnlinked = (unlinkedByDate.get(ev.date) ?? []).length;
     return (
       <div
         key={ev.id}
@@ -594,11 +702,13 @@ export const EventsWalletView: React.FC = () => {
               <span className={`pill ${EVENT_CAT_COLORS[cat]}`}>
                 {t.eventCategories[cat]}
               </span>
-              {dayPhotoCount > 0 && (
-                <span className="pill sky inline-flex items-center gap-1">
-                  <Images className="h-3 w-3" />
-                  {dayPhotoCount} 張相
-                </span>
+              <span className="pill sky inline-flex items-center gap-1">
+                <Images className="h-3 w-3" />
+                拍立得 {linkedTotal} 張
+                {linkedStats.pending > 0 ? `（待補相 ${linkedStats.pending}）` : ''}
+              </span>
+              {sameDayUnlinked > 0 && (
+                <span className="pill butter">同日 {sameDayUnlinked} 張未連結</span>
               )}
               {cost > 0 && <span className="pill butter">{formatMoney(cost)}</span>}
             </div>
@@ -609,11 +719,12 @@ export const EventsWalletView: React.FC = () => {
           </div>
           <button
             type="button"
+            aria-label={`刪除活動 ${ev.title}`}
             onClick={(e) => {
               e.stopPropagation();
-              void handleDeleteEvent(ev.id);
+              void handleDeleteEvent(ev);
             }}
-            className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--pink-deep)]"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -630,15 +741,20 @@ export const EventsWalletView: React.FC = () => {
     );
   };
 
-  // Photos matching the inspected Event / Day (same eventId OR same date)
+  // P0-2: When inspecting an Event, ONLY show truly linked Chekis (eventId === inspectPhotos.eventId);
+  // when inspecting a raw Date banner (no eventId), show all Chekis on that date.
   const inspectedPhotos = useMemo(() => {
     if (!inspectPhotos) return [];
-    return chekis.filter(
-      (c) =>
-        (inspectPhotos.eventId && c.eventId === inspectPhotos.eventId) ||
-        c.eventDate === inspectPhotos.date,
-    );
+    if (inspectPhotos.eventId) {
+      return chekis.filter((c) => c.eventId === inspectPhotos.eventId);
+    }
+    return chekis.filter((c) => c.eventDate === inspectPhotos.date);
   }, [inspectPhotos, chekis]);
+
+  const inspectedUnlinkedSameDay = useMemo(() => {
+    if (!inspectPhotos?.eventId) return [];
+    return unlinkedByDate.get(inspectPhotos.date) ?? [];
+  }, [inspectPhotos, unlinkedByDate]);
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -650,32 +766,50 @@ export const EventsWalletView: React.FC = () => {
               <h1>{t.eventsTitle}</h1>
               <p>活動月曆、記帳同特典券錢包</p>
             </div>
-            {showHeaderAddBtn && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (subTab === 'events') openAddEventForDate();
-                  else if (subTab === 'expense') {
-                    setExDate(todayStr);
-                    setExOshiSel(EMPTY_OSHI_SEL);
-                    setShowAddExpense(true);
-                  } else {
-                    setTkOshiSel(EMPTY_OSHI_SEL);
-                    setShowAddTicket(true);
+            <div className="flex items-center gap-1.5">
+              {subTab === 'events' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuickCountTarget({
+                      date: selectedDate ?? todayStr,
+                      eventId: selectedDayEvents[0]?.id,
+                      eventName: selectedDayEvents[0]?.title,
+                    })
                   }
-                }}
-                aria-label={
-                  subTab === 'events'
-                    ? t.eventsAddBtn
-                    : subTab === 'expense'
-                      ? t.expenseAddBtn
-                      : t.walletAddBtn
-                }
-                className="iconbtn"
-              >
-                <Plus className="h-5 w-5" />
-              </button>
-            )}
+                  className="chip pink on min-h-[44px] gap-1 px-3 text-xs"
+                >
+                  <Hash className="h-3.5 w-3.5" />
+                  <span>先記數</span>
+                </button>
+              )}
+              {showHeaderAddBtn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (subTab === 'events') openAddEventForDate();
+                    else if (subTab === 'expense') {
+                      setExDate(todayStr);
+                      setExOshiSel(EMPTY_OSHI_SEL);
+                      setShowAddExpense(true);
+                    } else {
+                      setTkOshiSel(EMPTY_OSHI_SEL);
+                      setShowAddTicket(true);
+                    }
+                  }}
+                  aria-label={
+                    subTab === 'events'
+                      ? t.eventsAddBtn
+                      : subTab === 'expense'
+                        ? t.expenseAddBtn
+                        : t.walletAddBtn
+                  }
+                  className="iconbtn"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* 3 Sub-tabs: Calendar | Private Spending | Ticket Wallet */}
@@ -717,7 +851,7 @@ export const EventsWalletView: React.FC = () => {
                     type="button"
                     onClick={() => shiftMonth(-1)}
                     className="iconbtn"
-                    aria-label="Previous month"
+                    aria-label="上一個月"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
@@ -739,7 +873,7 @@ export const EventsWalletView: React.FC = () => {
                     type="button"
                     onClick={() => shiftMonth(1)}
                     className="iconbtn"
-                    aria-label="Next month"
+                    aria-label="下一個月"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
@@ -766,6 +900,7 @@ export const EventsWalletView: React.FC = () => {
                       <button
                         key={cell.dateStr}
                         type="button"
+                        aria-label={`${cell.dateStr}，${dayEvs.length} 場活動，${dayComp} 張已有相，${dayPend} 張待補相`}
                         onClick={() =>
                           setSelectedDate((prev) =>
                             prev === cell.dateStr ? null : cell.dateStr,
@@ -844,17 +979,17 @@ export const EventsWalletView: React.FC = () => {
                             eventName: selectedDayEvents[0]?.title,
                           })
                         }
-                        className="pill butter cursor-pointer border-0"
+                        className="chip min-h-[44px] gap-1 bg-[var(--butter-soft)] px-3 text-xs text-[#9b6804]"
                       >
-                        <Hash className="h-3 w-3" />
-                        <span>記低今日張數</span>
+                        <Hash className="h-3.5 w-3.5" />
+                        <span>先記數</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => openAddEventForDate(selectedDate)}
-                        className="pill pink cursor-pointer border-0"
+                        className="chip pink min-h-[44px] gap-1 px-3 text-xs"
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-3.5 w-3.5" />
                         <span>{t.eventsAddBtn}</span>
                       </button>
                     </div>
@@ -867,18 +1002,16 @@ export const EventsWalletView: React.FC = () => {
                         setInspectPhotos({
                           title: `${selectedDate} 全部拍立得`,
                           date: selectedDate,
-                          eventId: selectedDayEvents[0]?.id,
-                          eventName: selectedDayEvents[0]?.title,
                         })
                       }
-                      className="flex w-full items-center justify-between rounded-2xl border-2 border-[var(--line)] bg-[var(--sky-soft)] px-3.5 py-2 text-left text-xs font-extrabold text-[var(--sky-deep)] active:scale-[0.99]"
+                      className="flex min-h-[44px] w-full items-center justify-between rounded-2xl border-2 border-[var(--line)] bg-[var(--sky-soft)] px-3.5 py-2 text-left text-xs font-extrabold text-[var(--sky-deep)] active:scale-[0.99]"
                     >
                       <span>
                         呢日共 {selectedDayComplete + selectedDayPending} 張拍立得
-                        {selectedDayPending > 0 ? `（含 ${selectedDayPending} 張待補相）` : ''} ♡
+                        {selectedDayPending > 0 ? `（待補相 ${selectedDayPending}）` : ''} ♡
                       </span>
                       <span className="inline-flex items-center gap-0.5 text-[11px] font-black">
-                        睇全部相 <ChevronRight className="h-3.5 w-3.5" />
+                        睇全部 <ChevronRight className="h-3.5 w-3.5" />
                       </span>
                     </button>
                   )}
@@ -948,7 +1081,7 @@ export const EventsWalletView: React.FC = () => {
                     type="button"
                     onClick={() => shiftMonth(-1)}
                     className="iconbtn"
-                    aria-label="Previous month"
+                    aria-label="上一個月"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
@@ -959,7 +1092,7 @@ export const EventsWalletView: React.FC = () => {
                     type="button"
                     onClick={() => shiftMonth(1)}
                     className="iconbtn"
-                    aria-label="Next month"
+                    aria-label="下一個月"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>
@@ -1159,8 +1292,9 @@ export const EventsWalletView: React.FC = () => {
                             </b>
                             <button
                               type="button"
+                              aria-label={`刪除記帳 ${ex.title}`}
                               onClick={() => void handleDeleteExpense(ex)}
-                              className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--pink-deep)]"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1259,8 +1393,9 @@ export const EventsWalletView: React.FC = () => {
                         </div>
                         <button
                           type="button"
-                          onClick={() => void handleDeleteTicket(tk.id)}
-                          className="text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                          aria-label={`刪除特典券 ${tk.title}`}
+                          onClick={() => void handleDeleteTicket(tk)}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--pink-deep)]"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1277,7 +1412,7 @@ export const EventsWalletView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleStepTicket(tk, -1)}
-                            aria-label="Decrease"
+                            aria-label={`減少 ${tk.title} 數量`}
                             className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--line)] bg-[var(--panel2)] text-[var(--ink)] shadow-[0_3px_0_var(--line)] active:translate-y-0.5"
                           >
                             <Minus className="h-4 w-4" />
@@ -1285,7 +1420,7 @@ export const EventsWalletView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleStepTicket(tk, 1)}
-                            aria-label="Increase"
+                            aria-label={`增加 ${tk.title} 數量`}
                             className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--pink)] bg-[var(--pink)] text-white shadow-[0_3px_0_var(--pink-deep)] active:translate-y-0.5"
                           >
                             <Plus className="h-4 w-4" />
@@ -1311,11 +1446,15 @@ export const EventsWalletView: React.FC = () => {
                   {inspectPhotos.title}
                 </h2>
                 <p className="text-[11px] font-semibold text-[var(--muted)]">
-                  {inspectPhotos.date} · 共 {inspectedPhotos.length} 張拍立得
+                  {inspectPhotos.date} · 拍立得 {inspectedPhotos.length} 張
+                  {inspectedPhotos.filter((c) => isPendingPhoto(c)).length > 0
+                    ? `（待補相 ${inspectedPhotos.filter((c) => isPendingPhoto(c)).length}）`
+                    : ''}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="關閉"
                 onClick={() => setInspectPhotos(null)}
                 className="iconbtn"
               >
@@ -1324,11 +1463,35 @@ export const EventsWalletView: React.FC = () => {
             </div>
 
             <div className="scroll-area flex-1 space-y-3 overflow-y-auto p-5">
+              {/* P0-2: Optional prompt to link unlinked same-day Chekis (never auto-counted!) */}
+              {inspectPhotos.eventId && inspectedUnlinkedSameDay.length > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-dashed border-[var(--butter)] bg-[var(--butter-soft)] px-3.5 py-2.5">
+                  <span className="text-xs font-black text-[#8f5e04]">
+                    同日有 {inspectedUnlinkedSameDay.length} 張未連結此活動
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleLinkSameDayToEvent(
+                        inspectPhotos.eventId!,
+                        inspectPhotos.eventName ?? inspectPhotos.title,
+                        inspectPhotos.date,
+                      )
+                    }
+                    className="chip pink on min-h-[38px] shrink-0 px-3 text-xs"
+                  >
+                    撳嚟連結
+                  </button>
+                </div>
+              )}
+
               {inspectedPhotos.length === 0 ? (
                 <div className="card flex flex-col items-center border-dashed py-6 text-center">
                   <Mascot pose="empty" size={74} />
                   <p className="mt-2 text-xs font-bold text-[var(--muted)]">
-                    呢場活動 / 日子暫時未有拍立得記錄
+                    {inspectPhotos.eventId
+                      ? '呢場活動暫時未有連結嘅拍立得記錄'
+                      : '呢日暫時未有拍立得記錄'}
                   </p>
                   <button
                     type="button"
@@ -1343,7 +1506,7 @@ export const EventsWalletView: React.FC = () => {
                     className="btn sm mt-3 max-w-[200px]"
                   >
                     <Hash className="h-4 w-4" />
-                    <span>記低呢場張數</span>
+                    <span>先記數</span>
                   </button>
                 </div>
               ) : (
@@ -1380,7 +1543,15 @@ export const EventsWalletView: React.FC = () => {
         <PendingCardSheet
           record={pendingCheki}
           onClose={() => setPendingCheki(null)}
-          onUpdated={() => void refresh()}
+          onUpdated={(removed) => {
+            void refresh();
+            if (removed && removed.length > 0) {
+              pushUndoToast(`已刪除 ${removed.length} 張待補相`, async () => {
+                await chekiRepository.restoreRecords(removed);
+                await refresh();
+              });
+            }
+          }}
         />
       )}
 
@@ -1528,6 +1699,8 @@ export const EventsWalletView: React.FC = () => {
                   }
                 }}
                 onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
+                allowWholeGroup
+                label="對象：推 / 整團（可選，唔揀則視為一般消費）"
                 ungroupedLabel={t.oshiUngrouped}
                 addOshiLabel={t.oshiAddBtn}
               />
@@ -1765,6 +1938,24 @@ export const EventsWalletView: React.FC = () => {
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {undoToast && (
+        <div className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-white bg-[var(--ink)] px-4 py-2.5 text-xs font-black text-white shadow-xl">
+          <span>{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={() => {
+              const fn = undoToast.onUndo;
+              if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+              setUndoToast(null);
+              void fn();
+            }}
+            className="rounded-full bg-[var(--pink)] px-3 py-1 text-white active:scale-95"
+          >
+            復原
+          </button>
         </div>
       )}
 

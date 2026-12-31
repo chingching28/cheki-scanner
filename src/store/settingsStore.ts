@@ -39,13 +39,20 @@ interface PersistedSettings {
   hideAmounts: boolean;
   monthlyBudget: number;
   currencySymbol: string;
+  /** Timestamp of user's first app launch (used so brand-new users don't see 30-day backup warning on Day 1) */
+  firstUsedAt: number;
   /** Timestamp of last ZIP backup (0 = never) */
   lastBackupAt: number;
   /** Timestamp when user dismissed the 30-day backup reminder */
   backupReminderDismissedAt: number;
+  /** Persisted Calendar & Expense shared month (P1-5) */
+  calendarYear: number;
+  /** 0-11 JS month index */
+  calendarMonth: number;
 }
 
 function load(): PersistedSettings {
+  const now = new Date();
   const defaults: PersistedSettings = {
     autoCapture: true,
     mascotMode: 'normal',
@@ -55,13 +62,24 @@ function load(): PersistedSettings {
     hideAmounts: true,
     monthlyBudget: 0,
     currencySymbol: 'HK$',
+    firstUsedAt: Date.now(),
     lastBackupAt: 0,
     backupReminderDismissedAt: 0,
+    calendarYear: now.getFullYear(),
+    calendarMonth: now.getMonth(),
   };
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (!raw) return defaults;
-    return { ...defaults, ...(JSON.parse(raw) as Partial<PersistedSettings>) };
+    if (!raw) {
+      save(defaults);
+      return defaults;
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedSettings>;
+    const merged = { ...defaults, ...parsed };
+    if (!parsed.firstUsedAt) {
+      save(merged);
+    }
+    return merged;
   } catch {
     return defaults;
   }
@@ -105,6 +123,7 @@ interface SettingsState extends PersistedSettings {
   setCurrencySymbol: (sym: string) => void;
   markBackupDone: () => void;
   dismissBackupReminder: () => void;
+  setCalendarMonth: (year: number, month: number) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
@@ -118,8 +137,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       hideAmounts,
       monthlyBudget,
       currencySymbol,
+      firstUsedAt,
       lastBackupAt,
       backupReminderDismissedAt,
+      calendarYear,
+      calendarMonth,
     } = get();
     save({
       autoCapture,
@@ -130,8 +152,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       hideAmounts,
       monthlyBudget,
       currencySymbol,
+      firstUsedAt,
       lastBackupAt,
       backupReminderDismissedAt,
+      calendarYear,
+      calendarMonth,
     });
   };
   return {
@@ -176,6 +201,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     dismissBackupReminder: () => {
       set({ backupReminderDismissedAt: Date.now() });
+      persist();
+    },
+    setCalendarMonth: (calendarYear, calendarMonth) => {
+      set({ calendarYear, calendarMonth });
       persist();
     },
   };

@@ -42,6 +42,8 @@ export interface PendingBatchInput {
   memo?: string;
   unitPrice?: number;
   createExpense?: boolean;
+  /** Optional custom expense title typed by user (P1-8: never silently overwrite user title!) */
+  expenseTitle?: string;
   oshiId?: string;
 }
 
@@ -50,6 +52,10 @@ export interface ChekiListItem extends ChekiRecord {
 }
 
 export interface StorageInfo {
+  /** Actual user data size (Cheki photos + thumbs + drafts + metadata records) */
+  userDataBytes: number;
+  /** Browser offline cache / scan engine size (totalEstimate - userDataBytes) */
+  cacheBytes: number;
   usedBytes: number;
   quotaBytes: number;
   persisted: boolean;
@@ -205,7 +211,7 @@ export const chekiRepository = {
           createdAt: now,
           date: dateStr,
           category: 'cheki',
-          title: input.memberName.trim() || '拍立得',
+          title: input.expenseTitle?.trim() || input.memberName.trim() || '拍立得',
           unitPrice: validPrice,
           quantity: qty,
           totalAmount: total,
@@ -297,24 +303,69 @@ export const chekiRepository = {
   },
 
   /**
-   * Batch-edits all pending_photo records sharing a countBatchId.
+   * Batch-edits all records sharing a countBatchId (P1-8: supports price, memo, eventId, and optional Expense sync).
    */
   async updateBatchMeta(
     countBatchId: string,
-    patch: { memberName?: string; groupName?: string; eventName?: string; eventDate?: string },
+    patch: {
+      memberName?: string;
+      groupName?: string;
+      eventId?: string;
+      eventName?: string;
+      eventDate?: string;
+      price?: number | null;
+      memo?: string;
+      syncLinkedExpense?: boolean;
+    },
   ): Promise<number> {
     const rows = await chekiDb.chekis.where('countBatchId').equals(countBatchId).toArray();
+    if (rows.length === 0) return 0;
     const now = Date.now();
-    await chekiDb.chekis.bulkPut(
-      rows.map((r) => ({
-        ...r,
-        memberName: patch.memberName !== undefined ? patch.memberName.trim() : r.memberName,
-        groupName: patch.groupName !== undefined ? patch.groupName.trim() : r.groupName,
-        eventName: patch.eventName !== undefined ? patch.eventName.trim() : r.eventName,
-        eventDate: patch.eventDate !== undefined ? patch.eventDate : r.eventDate,
-        updatedAt: now,
-      })),
-    );
+    await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.expenses, async () => {
+      await chekiDb.chekis.bulkPut(
+        rows.map((r) => ({
+          ...r,
+          memberName: patch.memberName !== undefined ? patch.memberName.trim() : r.memberName,
+          groupName: patch.groupName !== undefined ? patch.groupName.trim() : r.groupName,
+          eventId: patch.eventId !== undefined ? patch.eventId || undefined : r.eventId,
+          eventName: patch.eventName !== undefined ? patch.eventName.trim() : r.eventName,
+          eventDate: patch.eventDate !== undefined ? patch.eventDate : r.eventDate,
+          price:
+            patch.price === null
+              ? undefined
+              : patch.price !== undefined
+                ? patch.price
+                : r.price,
+          memo: patch.memo !== undefined ? patch.memo.trim() : r.memo,
+          updatedAt: now,
+        })),
+      );
+      if (patch.syncLinkedExpense) {
+        const linkedExpenses = await chekiDb.expenses
+          .where('countBatchId')
+          .equals(countBatchId)
+          .toArray();
+        for (const ex of linkedExpenses) {
+          const nextUnit =
+            patch.price === null
+              ? 0
+              : patch.price !== undefined
+                ? patch.price
+                : ex.unitPrice;
+          const nextTotal = Math.round(nextUnit * ex.quantity * 100) / 100;
+          await chekiDb.expenses.update(ex.id, {
+            unitPrice: nextUnit,
+            totalAmount: nextTotal,
+            date: patch.eventDate !== undefined ? patch.eventDate : ex.date,
+            oshiName:
+              patch.memberName !== undefined
+                ? patch.memberName.trim() || patch.groupName?.trim() || ex.oshiName
+                : ex.oshiName,
+            note: patch.memo !== undefined ? patch.memo.trim() || undefined : ex.note,
+          });
+        }
+      }
+    });
     return rows.length;
   },
 
@@ -322,10 +373,12 @@ export const chekiRepository = {
    * Adjusts total quantity of a Quick-Count batch:
    * - Increasing adds new pending_photo records cloned from the batch template.
    * - Decreasing deletes ONLY un-filled pending_photo records (complete records are never touched).
+   * - When syncLinkedExpense is true (P1-8), keeps linked ExpenseRecord quantity & totalAmount in sync!
    */
   async adjustBatchCount(
     countBatchId: string,
     targetTotalCount: number,
+    syncLinkedExpense = true,
   ): Promise<{ added: number; removed: ChekiRecord[] }> {
     const rows = await chekiDb.chekis.where('countBatchId').equals(countBatchId).sortBy('createdAt');
     if (rows.length === 0) return { added: 0, removed: [] };
@@ -336,29 +389,49 @@ export const chekiRepository = {
 
     if (clampedTarget === rows.length) return { added: 0, removed: [] };
 
-    if (clampedTarget > rows.length) {
-      const diff = clampedTarget - rows.length;
-      const tpl = rows[rows.length - 1];
-      const now = Date.now();
-      const extra: ChekiRecord[] = [];
-      for (let i = 0; i < diff; i++) {
-        extra.push({
-          ...tpl,
-          id: makeUuid('chk'),
-          createdAt: now + i,
-          updatedAt: now + i,
-          photoStatus: 'pending_photo',
-          hasBack: false,
-        });
+    let added = 0;
+    let removed: ChekiRecord[] = [];
+
+    await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.expenses, async () => {
+      if (clampedTarget > rows.length) {
+        const diff = clampedTarget - rows.length;
+        const tpl = rows[rows.length - 1];
+        const now = Date.now();
+        const extra: ChekiRecord[] = [];
+        for (let i = 0; i < diff; i++) {
+          extra.push({
+            ...tpl,
+            id: makeUuid('chk'),
+            createdAt: now + i,
+            updatedAt: now + i,
+            photoStatus: 'pending_photo',
+            hasBack: false,
+          });
+        }
+        await chekiDb.chekis.bulkPut(extra);
+        added = diff;
+      } else {
+        const toRemoveCount = Math.min(pendingRows.length, rows.length - clampedTarget);
+        removed = pendingRows.slice(pendingRows.length - toRemoveCount);
+        await chekiDb.chekis.bulkDelete(removed.map((r) => r.id));
       }
-      await chekiDb.chekis.bulkPut(extra);
-      return { added: diff, removed: [] };
-    } else {
-      const toRemoveCount = Math.min(pendingRows.length, rows.length - clampedTarget);
-      const removed = pendingRows.slice(pendingRows.length - toRemoveCount);
-      await chekiDb.chekis.bulkDelete(removed.map((r) => r.id));
-      return { added: 0, removed };
-    }
+
+      if (syncLinkedExpense) {
+        const linkedExpenses = await chekiDb.expenses
+          .where('countBatchId')
+          .equals(countBatchId)
+          .toArray();
+        for (const ex of linkedExpenses) {
+          const nextTotal = Math.round(ex.unitPrice * clampedTarget * 100) / 100;
+          await chekiDb.expenses.update(ex.id, {
+            quantity: clampedTarget,
+            totalAmount: nextTotal,
+          });
+        }
+      }
+    });
+
+    return { added, removed };
   },
 
   /**
@@ -498,7 +571,30 @@ export const chekiRepository = {
     let usedBytes = 0;
     let quotaBytes = 0;
     let persisted = false;
+    let userDataBytes = 0;
     try {
+      const [images, thumbs, drafts, chekiCount, evCount, exCount, tkCount, oshiCount] =
+        await Promise.all([
+          chekiDb.images.toArray(),
+          chekiDb.thumbs.toArray(),
+          chekiDb.queueDrafts.toArray(),
+          chekiDb.chekis.count(),
+          chekiDb.events.count(),
+          chekiDb.expenses.count(),
+          chekiDb.tickets.count(),
+          chekiDb.oshis.count(),
+        ]);
+      for (const img of images) {
+        userDataBytes += (img.frontBlob?.size ?? 0) + (img.backBlob?.size ?? 0);
+      }
+      for (const th of thumbs) {
+        userDataBytes += th.blob?.size ?? 0;
+      }
+      for (const dr of drafts) {
+        userDataBytes += (dr.sourceBlob?.size ?? 0) + (dr.outputBlob?.size ?? 0);
+      }
+      userDataBytes += (chekiCount + evCount + exCount + tkCount + oshiCount) * 512;
+
       if (navigator.storage?.estimate) {
         const est = await navigator.storage.estimate();
         usedBytes = est.usage ?? 0;
@@ -510,7 +606,8 @@ export const chekiRepository = {
     } catch {
       // ignore
     }
-    return { usedBytes, quotaBytes, persisted };
+    const cacheBytes = Math.max(0, usedBytes - userDataBytes);
+    return { userDataBytes, cacheBytes, usedBytes, quotaBytes, persisted };
   },
 
   async exportBackupZip(): Promise<Blob> {

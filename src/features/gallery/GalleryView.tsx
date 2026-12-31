@@ -335,7 +335,7 @@ export const GalleryView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickCount(true)}
-                className="chip pink on min-h-[38px] gap-1 px-3 py-1 text-xs"
+                className="chip pink on min-h-[44px] gap-1 px-3.5 py-1 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>先記數</span>
@@ -411,15 +411,15 @@ export const GalleryView: React.FC = () => {
                 </button>
               </div>
 
-              {/* 3-Way Segmented Bar: 全部 (已有相) | 按推分類 | 待補相 */}
-              <div className="seg" role="group" aria-label="Collection View">
+              {/* 3-Way Segmented Bar: 已有相 | 按推分類 | 待補相 (P0-1: no duplicate '全部' with conflicting counts!) */}
+              <div className="seg" role="group" aria-label="收藏檢視切換">
                 <button
                   type="button"
                   onClick={() => setViewTab('all')}
                   className={viewTab === 'all' ? 'on' : ''}
                 >
                   <Grid className="h-3.5 w-3.5" />
-                  <span>全部 ({counts.complete})</span>
+                  <span>已有相 ({counts.complete})</span>
                 </button>
                 <button
                   type="button"
@@ -427,7 +427,7 @@ export const GalleryView: React.FC = () => {
                   className={viewTab === 'by_person' ? 'on' : ''}
                 >
                   <Users className="h-3.5 w-3.5" />
-                  <span>按推分類</span>
+                  <span>按推 ({counts.total})</span>
                 </button>
                 <button
                   type="button"
@@ -454,8 +454,8 @@ export const GalleryView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Filter Chips: Status + Groups + Members */}
-              <div className="chips scroll">
+              {/* Filter Chips: Status + Groups + Members (P2-9: flex-wrap so +N 待補 badge is never clipped on right edge) */}
+              <div className="chips">
                 <button
                   type="button"
                   onClick={() => {
@@ -463,7 +463,7 @@ export const GalleryView: React.FC = () => {
                     setSelectedGroup('');
                     setSelectedMember('');
                   }}
-                  className={`chip ${
+                  className={`chip min-h-[40px] ${
                     statusFilter === 'all' && !selectedGroup && !selectedMember ? 'on' : ''
                   }`}
                 >
@@ -522,13 +522,13 @@ export const GalleryView: React.FC = () => {
                     key={m.name}
                     type="button"
                     onClick={() => setSelectedMember((prev) => (prev === m.name ? '' : m.name))}
-                    className={`chip sky ${selectedMember === m.name ? 'on' : ''}`}
+                    className={`chip sky shrink-0 ${selectedMember === m.name ? 'on' : ''}`}
                   >
                     <span>
                       {m.name} {m.total}
                     </span>
                     {m.pending > 0 && (
-                      <span className="ml-1 rounded-full bg-[var(--butter)] px-1.5 text-[9.5px] font-black text-[var(--ink)]">
+                      <span className="ml-1 shrink-0 rounded-full bg-[var(--butter)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--ink)]">
                         +{m.pending} 待補
                       </span>
                     )}

@@ -657,12 +657,19 @@ input[type="date"].input {
 
 /* ---------- Tab bar ---------- */
 .tabbar {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  background: var(--panel);
+  border-top: 2.5px dashed var(--line);
+  padding: 6px 8px max(env(safe-area-inset-bottom), 10px);
+}
+.tabbar-inner {
+  width: 100%;
+  max-width: 448px;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: end;
-  background: #fff;
-  border-top: 2.5px dashed var(--line);
-  padding: 6px 8px max(env(safe-area-inset-bottom), 10px);
 }
 .tab {
   display: flex;

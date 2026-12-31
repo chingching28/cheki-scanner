@@ -63,6 +63,7 @@ export const MeView: React.FC = () => {
   const pinCode = useSettingsStore((s) => s.pinCode);
   const setPinCode = useSettingsStore((s) => s.setPinCode);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
+  const firstUsedAt = useSettingsStore((s) => s.firstUsedAt);
   const lastBackupAt = useSettingsStore((s) => s.lastBackupAt);
   const backupReminderDismissedAt = useSettingsStore((s) => s.backupReminderDismissedAt);
   const markBackupDone = useSettingsStore((s) => s.markBackupDone);
@@ -79,6 +80,8 @@ export const MeView: React.FC = () => {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [showChekirokuBridge, setShowChekirokuBridge] = useState(false);
+  const [undoDeletedOshi, setUndoDeletedOshi] = useState<OshiProfile | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
@@ -123,6 +126,9 @@ export const MeView: React.FC = () => {
 
   useEffect(() => {
     void loadInfo();
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    };
   }, []);
 
   const openAddOshi = (presetGroup = '') => {
@@ -175,8 +181,28 @@ export const MeView: React.FC = () => {
     await loadInfo();
   };
 
-  const handleDeleteOshi = async (id: string) => {
-    await chekiDb.oshis.delete(id);
+  const handleDeleteOshi = async (oshi: OshiProfile) => {
+    if (
+      !window.confirm(
+        `確定刪除推「${oshi.name}」？已建立嘅拍立得收藏、活動、記帳同特典券會全部保留。`,
+      )
+    ) {
+      return;
+    }
+    await chekiDb.oshis.delete(oshi.id);
+    setUndoDeletedOshi(oshi);
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoDeletedOshi(null);
+    }, 6000);
+    await loadInfo();
+  };
+
+  const handleUndoDeleteOshi = async () => {
+    if (!undoDeletedOshi) return;
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    await chekiDb.oshis.put(undoDeletedOshi);
+    setUndoDeletedOshi(null);
     await loadInfo();
   };
 
@@ -251,12 +277,14 @@ export const MeView: React.FC = () => {
     }
   };
 
-  // Spec 2.5: Backup reminder only shows when user has data AND >30 days since last backup & not dismissed within 30 days
+  // P1-6: Backup reminder ONLY shows when user has data AND >30 days since last backup (or since first use) & not dismissed within 30 days
   const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
   const nowTs = Date.now();
+  const backupBaselineTs = lastBackupAt > 0 ? lastBackupAt : firstUsedAt;
   const showBackupReminder =
     (totalCount > 0 || oshis.length > 0) &&
-    (lastBackupAt === 0 || nowTs - lastBackupAt > THIRTY_DAYS) &&
+    backupBaselineTs > 0 &&
+    nowTs - backupBaselineTs > THIRTY_DAYS &&
     (backupReminderDismissedAt === 0 || nowTs - backupReminderDismissedAt > THIRTY_DAYS);
 
   const handleClearStorage = async () => {
@@ -399,16 +427,16 @@ export const MeView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => openEditOshi(oshi)}
-                              aria-label={t.oshiEditBtn}
-                              className="p-1 text-[var(--muted)] hover:text-[var(--ink)]"
+                              aria-label={`編輯推 ${oshi.name}`}
+                              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--ink)]"
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteOshi(oshi.id)}
-                              aria-label="Delete Oshi"
-                              className="p-1 text-[var(--muted)] hover:text-[var(--pink-deep)]"
+                              onClick={() => void handleDeleteOshi(oshi)}
+                              aria-label={`刪除推 ${oshi.name}`}
+                              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:text-[var(--pink-deep)]"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -429,17 +457,20 @@ export const MeView: React.FC = () => {
                 <HardDrive className="h-5 w-5 text-[var(--mint)]" />
                 <b className="text-[15px] font-black text-[var(--ink)]">{t.backupTitle}</b>
               </div>
-              <span className="pill mint">IndexedDB</span>
+              <span className="pill mint">本機儲存</span>
             </div>
 
             {storageInfo && (
               <div className="space-y-1.5 text-xs font-semibold text-[var(--muted)]">
-                <p className="round text-[18px] font-black text-[var(--ink)]">
-                  {t.storageUsed((storageInfo.usedBytes / (1024 * 1024)).toFixed(1))}
+                <p className="round text-[16px] font-black text-[var(--ink)]">
+                  呢部裝置用咗約 {(storageInfo.userDataBytes / (1024 * 1024)).toFixed(1)} MB（包括相片同資料）
                 </p>
-                <p className="text-[11px] font-semibold text-[var(--muted)]">
-                  （包括拍立得相片、資料庫同離線 App 快取；0 件收藏時仍會包含離線掃描引擎快取）
-                </p>
+                {storageInfo.cacheBytes >= 512 * 1024 && (
+                  <p className="text-[11px] font-semibold text-[var(--muted)]">
+                    另含離線 App 同掃描引擎快取約{' '}
+                    {(storageInfo.cacheBytes / (1024 * 1024)).toFixed(1)} MB（唔計入你的收藏資料）
+                  </p>
+                )}
                 <div className="flex items-center gap-1.5">
                   <ShieldCheck
                     className={`h-4 w-4 ${
@@ -1033,6 +1064,19 @@ export const MeView: React.FC = () => {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {undoDeletedOshi && (
+        <div className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-white bg-[var(--ink)] px-4 py-2.5 text-xs font-black text-white shadow-xl">
+          <span>已刪除推「{undoDeletedOshi.name}」</span>
+          <button
+            type="button"
+            onClick={() => void handleUndoDeleteOshi()}
+            className="rounded-full bg-[var(--pink)] px-3 py-1 text-white active:scale-95"
+          >
+            復原
+          </button>
         </div>
       )}
 
