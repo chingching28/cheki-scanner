@@ -61,6 +61,9 @@ export const EnhancePanel: React.FC = () => {
   const setScreen = useScanStore((s) => s.setScreen);
   const fillPendingId = useScanStore((s) => s.fillPendingId);
   const setFillPendingId = useScanStore((s) => s.setFillPendingId);
+  const editingGalleryTarget = useScanStore((s) => s.editingGalleryTarget);
+  const setEditingGalleryTarget = useScanStore((s) => s.setEditingGalleryTarget);
+  const setCornerBackScreen = useScanStore((s) => s.setCornerBackScreen);
   const removeItem = useScanStore((s) => s.removeItem);
   const updateActiveFormat = useScanStore((s) => s.updateActiveFormat);
   const updateActiveCropMode = useScanStore((s) => s.updateActiveCropMode);
@@ -212,10 +215,31 @@ export const EnhancePanel: React.FC = () => {
     }
   };
 
+  const handleCancelGalleryEdit = () => {
+    setEditingGalleryTarget(null);
+    removeItem(item.id);
+    setScreen('gallery');
+  };
+
   const handleSaveToQueue = async () => {
     setSaving(true);
     try {
       const blob = await renderFinalBlob();
+      if (editingGalleryTarget && blob) {
+        await chekiRepository.replacePhoto(
+          editingGalleryTarget.recordId,
+          editingGalleryTarget.side,
+          blob,
+          {
+            formatId: item.formatId,
+            cropMode: item.cropMode,
+          },
+        );
+        setEditingGalleryTarget(null);
+        removeItem(item.id);
+        setScreen('gallery');
+        return;
+      }
       if (fillPendingId && blob) {
         await chekiRepository.fillPendingPhoto(fillPendingId, blob, {
           formatId: item.formatId,
@@ -262,29 +286,50 @@ export const EnhancePanel: React.FC = () => {
     <div className="flex h-full w-full flex-col">
       {/* Header */}
       <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 py-2">
-        <button type="button" onClick={() => setScreen('corners')} className="back">
-          <ChevronLeft className="h-4 w-4" />
-          <span>{t.btnAdjustCorners}</span>
-        </button>
+        {editingGalleryTarget ? (
+          <button type="button" onClick={handleCancelGalleryEdit} className="back">
+            <ChevronLeft className="h-4 w-4" />
+            <span>取消</span>
+          </button>
+        ) : (
+          <button type="button" onClick={() => setScreen('corners')} className="back">
+            <ChevronLeft className="h-4 w-4" />
+            <span>{t.btnAdjustCorners}</span>
+          </button>
+        )}
 
         <span className="round text-[16px] font-black text-[var(--ink)]">
-          {t.titleEnhance}
+          {editingGalleryTarget ? '重新調色 / 裁切' : t.titleEnhance}
         </span>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActivePreset('natural');
-            applyEnhancePatch({
-              ...DEFAULT_ENHANCE_PARAMS,
-              wbGains: item.enhance.wbGains,
-            });
-          }}
-          className="chip min-h-[36px] px-3 py-1 text-xs"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>{t.btnReset}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          {editingGalleryTarget && (
+            <button
+              type="button"
+              onClick={() => {
+                setCornerBackScreen('enhance');
+                setScreen('corners');
+              }}
+              className="chip pink min-h-[36px] px-2.5 py-1 text-xs"
+            >
+              <span>調整四角</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setActivePreset('natural');
+              applyEnhancePatch({
+                ...DEFAULT_ENHANCE_PARAMS,
+                wbGains: item.enhance.wbGains,
+              });
+            }}
+            className="chip min-h-[36px] px-3 py-1 text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{t.btnReset}</span>
+          </button>
+        </div>
       </div>
 
       {/* Live WebGL2 Preview (or 2x AI Enhanced Preview) */}
@@ -614,7 +659,13 @@ export const EnhancePanel: React.FC = () => {
               ) : (
                 <Check className="h-4 w-4" />
               )}
-              <span>{fillPendingId ? '完成並補相 ♡' : t.btnDoneAddToQueue}</span>
+              <span>
+                {editingGalleryTarget
+                  ? '儲存相片修改'
+                  : fillPendingId
+                    ? '完成並補相 ♡'
+                    : t.btnDoneAddToQueue}
+              </span>
             </button>
           </div>
         </div>

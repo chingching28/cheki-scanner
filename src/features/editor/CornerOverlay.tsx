@@ -103,6 +103,7 @@ export const CornerOverlay: React.FC = () => {
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
   const cornerBackScreen = useScanStore((s) => s.cornerBackScreen);
+  const editingGalleryTarget = useScanStore((s) => s.editingGalleryTarget);
   const addItem = useScanStore((s) => s.addItem);
   const setItemOutput = useScanStore((s) => s.setItemOutput);
   const updateActiveQuad = useScanStore((s) => s.updateActiveQuad);
@@ -391,11 +392,25 @@ export const CornerOverlay: React.FC = () => {
       <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 py-2">
         <button
           type="button"
-          onClick={() => setScreen(cornerBackScreen === 'queue' ? 'queue' : 'camera')}
+          onClick={() =>
+            setScreen(
+              cornerBackScreen === 'enhance'
+                ? 'enhance'
+                : cornerBackScreen === 'queue'
+                  ? 'queue'
+                  : 'camera',
+            )
+          }
           className="back"
         >
           <ChevronLeft className="h-4 w-4" />
-          <span>{cornerBackScreen === 'queue' ? '已掃清單' : t.btnRetake}</span>
+          <span>
+            {cornerBackScreen === 'enhance'
+              ? '返回調色'
+              : cornerBackScreen === 'queue'
+                ? '已掃清單'
+                : t.btnRetake}
+          </span>
         </button>
 
         <span className="round text-[16px] font-black text-[var(--ink)]">
@@ -446,14 +461,16 @@ export const CornerOverlay: React.FC = () => {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={handleAddFrame}
-          className="chip pink min-h-[34px] shrink-0 gap-1 px-3 py-1 text-xs"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>{t.btnAddFrame}</span>
-        </button>
+        {!editingGalleryTarget && (
+          <button
+            type="button"
+            onClick={handleAddFrame}
+            className="chip pink min-h-[34px] shrink-0 gap-1 px-3 py-1 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t.btnAddFrame}</span>
+          </button>
+        )}
 
         {frames.length > 1 && (
           <button

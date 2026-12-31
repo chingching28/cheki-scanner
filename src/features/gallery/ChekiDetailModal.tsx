@@ -8,6 +8,7 @@ import {
   Loader2,
   MapPin,
   RotateCw,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
@@ -23,6 +24,7 @@ import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { getDefaultQuad } from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
+import { useScanStore } from '../../store/scanQueueStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { detectorClient } from '../../workers/detectorClient';
 import { saveOrShareImages } from '../export/exportImage';
@@ -41,6 +43,10 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const { t } = useT();
   const hideAmounts = useSettingsStore((s) => s.hideAmounts);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
+  const addItem = useScanStore((s) => s.addItem);
+  const setEditingGalleryTarget = useScanStore((s) => s.setEditingGalleryTarget);
+  const setCornerBackScreen = useScanStore((s) => s.setCornerBackScreen);
+  const setScreen = useScanStore((s) => s.setScreen);
   const backInputRef = useRef<HTMLInputElement | null>(null);
 
   const [frontUrl, setFrontUrl] = useState<string | null>(null);
@@ -165,6 +171,48 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
     }
   };
 
+  const handleReEditPhoto = async () => {
+    const targetBlob = showBack && backBlob ? backBlob : frontBlob;
+    if (!targetBlob) return;
+    const url = URL.createObjectURL(targetBlob);
+    try {
+      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || 900, h: img.naturalHeight || 1200 });
+        img.onerror = () => resolve({ w: 900, h: 1200 });
+        img.src = url;
+      });
+      addItem(
+        {
+          sourceBlob: targetBlob,
+          sourceUrl: url,
+          sourceWidth: dims.w,
+          sourceHeight: dims.h,
+          quad: [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ],
+          formatId: record.formatId,
+          // Start at 'full' so already-cropped ('inner') photos are never double-cropped
+          cropMode: 'full',
+          enhance: { ...DEFAULT_ENHANCE_PARAMS },
+        },
+        true,
+      );
+      setEditingGalleryTarget({
+        recordId: record.id,
+        side: showBack && backBlob ? 'back' : 'front',
+      });
+      setCornerBackScreen('enhance');
+      onClose();
+      setScreen('enhance');
+    } catch {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const handleExport = async () => {
     const targetBlob = showBack && backBlob ? backBlob : frontBlob;
     if (!targetBlob) return;
@@ -245,22 +293,34 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
             )}
           </div>
 
-          {/* Front / Back Toggle */}
-          <div className="seg">
+          {/* Front / Back Toggle + Re-edit Photo */}
+          <div className="flex items-center gap-2">
+            <div className="seg flex-1">
+              <button
+                type="button"
+                onClick={() => setShowBack(false)}
+                className={!showBack ? 'on' : ''}
+              >
+                {t.detailFront}
+              </button>
+              <button
+                type="button"
+                onClick={() => (backUrl ? setShowBack(true) : backInputRef.current?.click())}
+                className={showBack ? 'on' : ''}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+                <span>{backUrl ? t.detailBack : t.btnAddBack}</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setShowBack(false)}
-              className={!showBack ? 'on' : ''}
+              disabled={showBack ? !backBlob : !frontBlob}
+              onClick={() => void handleReEditPhoto()}
+              className="chip pink on min-h-[42px] shrink-0 gap-1.5 px-3.5 text-xs disabled:opacity-40"
             >
-              {t.detailFront}
-            </button>
-            <button
-              type="button"
-              onClick={() => (backUrl ? setShowBack(true) : backInputRef.current?.click())}
-              className={showBack ? 'on' : ''}
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>{backUrl ? t.detailBack : t.btnAddBack}</span>
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>調色 / 裁切</span>
             </button>
           </div>
 

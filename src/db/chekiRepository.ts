@@ -394,6 +394,53 @@ export const chekiRepository = {
     });
   },
 
+  /**
+   * Replaces the front or back photo of an existing saved Cheki (used when re-editing/re-grading in Collection).
+   * Preserves all metadata and the opposite side image, and regenerates the gallery thumbnail for front edits.
+   */
+  async replacePhoto(
+    id: string,
+    side: 'front' | 'back',
+    blob: Blob,
+    metaPatch?: { formatId?: InstaxFormatId; cropMode?: CropMode },
+  ): Promise<boolean> {
+    const existing = await chekiDb.chekis.get(id);
+    if (!existing) return false;
+    const thumbBlob = side === 'front' ? await createThumbnailBlob(blob, 320) : null;
+    const now = Date.now();
+
+    await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.thumbs, chekiDb.images, async () => {
+      const imgRow = await chekiDb.images.get(id);
+      if (side === 'front') {
+        await chekiDb.images.put({
+          id,
+          frontBlob: blob,
+          backBlob: imgRow?.backBlob,
+        });
+        if (thumbBlob) {
+          await chekiDb.thumbs.put({ id, blob: thumbBlob });
+        }
+        await chekiDb.chekis.update(id, {
+          photoStatus: 'complete',
+          formatId: metaPatch?.formatId ?? existing.formatId,
+          cropMode: metaPatch?.cropMode ?? existing.cropMode,
+          updatedAt: now,
+        });
+      } else {
+        await chekiDb.images.put({
+          id,
+          frontBlob: imgRow?.frontBlob ?? blob,
+          backBlob: blob,
+        });
+        await chekiDb.chekis.update(id, {
+          hasBack: true,
+          updatedAt: now,
+        });
+      }
+    });
+    return true;
+  },
+
   async removeBackImage(id: string): Promise<void> {
     await chekiDb.transaction('rw', chekiDb.chekis, chekiDb.images, async () => {
       const existing = await chekiDb.images.get(id);

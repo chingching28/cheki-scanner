@@ -45,14 +45,17 @@ interface ScanStoreState {
   activeItemId: string | null;
   /** When set, scanning/adding a photo fills this exact pending_photo record instead of creating a new one */
   fillPendingId: string | null;
-  /** Where CornerOverlay's back button should return ('camera' or 'queue') */
-  cornerBackScreen: 'camera' | 'queue';
+  /** When set, EnhancePanel/CornerOverlay is re-editing an existing saved Cheki photo in Collection */
+  editingGalleryTarget: { recordId: string; side: 'front' | 'back' } | null;
+  /** Where CornerOverlay's back button should return ('camera', 'queue', or 'enhance') */
+  cornerBackScreen: 'camera' | 'queue' | 'enhance';
   /** Optional target YYYY-MM when jumping from Gallery -> Events Calendar */
   calendarJumpMonth: { year: number; month: number } | null;
 
   setScreen: (screen: AppScreen) => void;
   setFillPendingId: (id: string | null) => void;
-  setCornerBackScreen: (s: 'camera' | 'queue') => void;
+  setEditingGalleryTarget: (target: { recordId: string; side: 'front' | 'back' } | null) => void;
+  setCornerBackScreen: (s: 'camera' | 'queue' | 'enhance') => void;
   setCalendarJumpMonth: (m: { year: number; month: number } | null) => void;
   setEngineStatus: (ready: boolean, mode: DetectorEngineMode, message: string) => void;
   setOfflineReady: (ready: boolean) => void;
@@ -100,11 +103,13 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
   items: [],
   activeItemId: null,
   fillPendingId: null,
+  editingGalleryTarget: null,
   cornerBackScreen: 'camera',
   calendarJumpMonth: null,
 
   setScreen: (screen) => set({ screen }),
   setFillPendingId: (fillPendingId) => set({ fillPendingId }),
+  setEditingGalleryTarget: (editingGalleryTarget) => set({ editingGalleryTarget }),
   setCornerBackScreen: (cornerBackScreen) => set({ cornerBackScreen }),
   setCalendarJumpMonth: (calendarJumpMonth) => set({ calendarJumpMonth }),
   setEngineStatus: (engineReady, engineMode, engineMessage) =>
