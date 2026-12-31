@@ -274,26 +274,33 @@ export const StatsView: React.FC = () => {
 
               {/* Activity & Spending Summary (works even with 0 photos! Spec 2.3) */}
               <div className="grid grid-cols-3 gap-2">
-                <div className="stat text-center">
-                  <b className="text-[16px]">{summary.activeDays}</b>
+                <div className="stat min-w-0 overflow-hidden px-2 text-center">
+                  <b>{summary.activeDays}</b>
                   <span className="inline-flex items-center justify-center gap-0.5">
-                    <Calendar className="h-3 w-3" /> 見面日數
+                    <Calendar className="h-3 w-3 shrink-0" /> 見面日數
                   </span>
                 </div>
-                <div className="stat butter text-center">
-                  <b className="text-[15px]">
+                <div className="stat butter min-w-0 overflow-hidden px-2 text-center">
+                  <b
+                    className="stat-compact"
+                    title={
+                      hideAmounts
+                        ? `${currencySymbol} ****`
+                        : `${currencySymbol}${periodExpenseTotal.toLocaleString()}`
+                    }
+                  >
                     {hideAmounts
                       ? `${currencySymbol} ****`
                       : `${currencySymbol}${periodExpenseTotal.toLocaleString()}`}
                   </b>
                   <span className="inline-flex items-center justify-center gap-0.5">
-                    <Wallet className="h-3 w-3" /> 推活支出
+                    <Wallet className="h-3 w-3 shrink-0" /> 推活支出
                   </span>
                 </div>
-                <div className="stat mint text-center">
-                  <b className="text-[16px]">{totalTicketBalance}</b>
+                <div className="stat mint min-w-0 overflow-hidden px-2 text-center">
+                  <b>{totalTicketBalance}</b>
                   <span className="inline-flex items-center justify-center gap-0.5">
-                    <Ticket className="h-3 w-3" /> 剩餘券數
+                    <Ticket className="h-3 w-3 shrink-0" /> 剩餘券數
                   </span>
                 </div>
               </div>
