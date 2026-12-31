@@ -10,7 +10,9 @@ import {
   RotateCw,
   SlidersHorizontal,
   Trash2,
+  ZoomIn,
 } from 'lucide-react';
+import { ImageLightbox } from '../../components/ImageLightbox';
 import { Mascot } from '../../components/Mascot';
 import {
   ChekiRecord,
@@ -54,6 +56,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const [frontBlob, setFrontBlob] = useState<Blob | null>(null);
   const [backBlob, setBackBlob] = useState<Blob | null>(null);
   const [showBack, setShowBack] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [uploadingBack, setUploadingBack] = useState(false);
 
   const [editing, setEditing] = useState(false);
@@ -269,25 +272,47 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       {/* Scrollable Detail Content */}
       <div className="safe-bottom scroll-area flex-1 overflow-y-auto px-[18px] pb-8 pt-4">
         <div className="mx-auto max-w-md space-y-3.5">
-          {/* Large Framed Cheki */}
-          <div className="flex min-h-[300px] items-center justify-center rounded-[28px] border-4 border-white bg-[var(--panel2)] p-3 shadow-[0_12px_26px_rgba(70,48,58,0.14)]">
+          {/* Large Framed Cheki (tap to open fullscreen zoom viewer) */}
+          <div className="relative flex min-h-[300px] items-center justify-center rounded-[28px] border-4 border-white bg-[var(--panel2)] p-3 shadow-[0_12px_26px_rgba(70,48,58,0.14)]">
             {uploadingBack ? (
               <div className="flex flex-col items-center gap-2">
                 <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
                 <span className="text-xs font-bold text-[var(--muted)]">{t.btnRendering}</span>
               </div>
             ) : showBack && backUrl ? (
-              <img
-                src={backUrl}
-                alt="cheki back"
-                className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
-              />
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="group relative flex items-center justify-center"
+                aria-label="放大查看背面相片"
+              >
+                <img
+                  src={backUrl}
+                  alt="cheki back"
+                  className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
+                />
+                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10.5px] font-black text-white backdrop-blur-sm">
+                  <ZoomIn className="h-3 w-3" />
+                  放大
+                </span>
+              </button>
             ) : frontUrl ? (
-              <img
-                src={frontUrl}
-                alt="cheki front"
-                className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
-              />
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="group relative flex items-center justify-center"
+                aria-label="放大查看相片"
+              >
+                <img
+                  src={frontUrl}
+                  alt="cheki front"
+                  className="max-h-[48vh] max-w-full rounded-[16px] object-contain"
+                />
+                <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10.5px] font-black text-white backdrop-blur-sm">
+                  <ZoomIn className="h-3 w-3" />
+                  放大
+                </span>
+              </button>
             ) : (
               <Loader2 className="h-7 w-7 animate-spin text-[var(--muted)]" />
             )}
@@ -594,6 +619,18 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
         onChange={handleUploadBack}
         className="hidden"
       />
+
+      {lightboxOpen && frontUrl && (
+        <ImageLightbox
+          src={frontUrl}
+          altSrc={backUrl}
+          primaryLabel={t.detailFront}
+          altLabel={t.detailBack}
+          initialShowingAlt={showBack}
+          alt={memberName || 'cheki'}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </div>
   );
 };
