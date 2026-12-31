@@ -170,9 +170,9 @@ export const QueueView: React.FC = () => {
             </div>
           )}
           <div className="flex items-center justify-between">
-            <button type="button" onClick={() => setScreen('camera')} className="back">
+            <button type="button" onClick={() => setScreen('scan')} className="back">
               <ChevronLeft className="h-4 w-4" />
-              <span>{t.btnRetake}</span>
+              <span>返回</span>
             </button>
             {items.length > 0 && (
               <button
@@ -284,13 +284,13 @@ export const QueueView: React.FC = () => {
               </span>
             </button>
 
-            <div className="flex gap-2">
+            <div className="flex items-stretch gap-2.5">
               {items.length > 1 && (
                 <button
                   type="button"
                   disabled={exporting}
                   onClick={() => void handleExportAll(true)}
-                  className="btn ghost sm w-auto px-4"
+                  className="btn ghost sm auto px-4"
                 >
                   <FolderArchive className="h-4 w-4" />
                   <span>ZIP</span>

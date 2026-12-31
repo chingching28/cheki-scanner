@@ -405,15 +405,15 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                 placeholder={t.fieldMemo}
                 className="input"
               />
-              <div className="flex gap-2 pt-1">
+              <div className="grid grid-cols-[1fr_2fr] gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="btn ghost sm w-auto px-4"
+                  className="btn ghost sm"
                 >
                   {t.btnCancel}
                 </button>
-                <button type="submit" className="btn sm flex-1">
+                <button type="submit" className="btn sm">
                   {t.btnSaveChanges}
                 </button>
               </div>

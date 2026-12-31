@@ -319,15 +319,15 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                 </select>
               </div>
 
-              <div className="flex gap-2">
+              <div className="grid grid-cols-[1fr_2fr] gap-2.5">
                 <button
                   type="button"
                   onClick={() => setMode('actions')}
-                  className="btn ghost sm w-auto px-4"
+                  className="btn ghost sm"
                 >
                   返回
                 </button>
-                <button type="submit" disabled={busy} className="btn sm flex-1">
+                <button type="submit" disabled={busy} className="btn sm">
                   儲存修改 ♡
                 </button>
               </div>
@@ -357,15 +357,15 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                   <Plus className="h-5 w-5" />
                 </button>
               </div>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-[1fr_2fr] gap-2.5">
                 <button
                   type="button"
                   onClick={() => setMode('actions')}
-                  className="btn ghost sm w-auto px-4"
+                  className="btn ghost sm"
                 >
                   返回
                 </button>
-                <button type="submit" disabled={busy} className="btn sm flex-1">
+                <button type="submit" disabled={busy} className="btn sm">
                   確認修正數量
                 </button>
               </div>

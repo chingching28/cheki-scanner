@@ -966,7 +966,7 @@ export const MeView: React.FC = () => {
                   type="button"
                   disabled={backupBusy}
                   onClick={() => void handleClearStorage()}
-                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-[#b92d52] bg-[#e2446d] px-4 text-sm font-black text-white shadow-[0_3px_0_#b92d52] active:translate-y-0.5 disabled:opacity-50"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#b92d52] bg-[#e2446d] px-4 text-[13.5px] font-black text-white shadow-[0_5px_0_#b92d52] active:translate-y-1 disabled:opacity-50"
                 >
                   {backupBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

@@ -572,13 +572,13 @@ export const EnhancePanel: React.FC = () => {
             </span>
           </div>
 
-          {/* Actions */}
-          <div className="grid grid-cols-[auto_1fr] gap-2.5 pt-1">
+          {/* Actions (symmetrical 50/50 left & right buttons) */}
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
               disabled={saving || aiBusy}
               onClick={handleInstantExport}
-              className="btn ghost sm w-auto px-4"
+              className="btn ghost sm"
             >
               <Download className="h-4 w-4" />
               <span>{t.btnSaveNow}</span>

@@ -381,11 +381,11 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             />
           </div>
 
-          <div className="flex gap-2.5 pt-2">
-            <button type="button" onClick={onClose} className="btn ghost sm w-auto px-5">
+          <div className="grid grid-cols-[1fr_2fr] gap-2.5 pt-2">
+            <button type="button" onClick={onClose} className="btn ghost sm">
               {t.btnCancel}
             </button>
-            <button type="submit" disabled={saving} className="btn sm flex-1">
+            <button type="submit" disabled={saving} className="btn sm">
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{t.btnConfirmSaveAlbum(count)}</span>
             </button>
