@@ -6,6 +6,7 @@ import { ScanEntryView } from './features/camera/ScanEntryView';
 import { CornerOverlay } from './features/editor/CornerOverlay';
 import { EnhancePanel } from './features/editor/EnhancePanel';
 import { EventsWalletView } from './features/events/EventsWalletView';
+import { ChekirokuBridgeModal } from './features/export/ChekirokuBridgeModal';
 import { QueueView } from './features/export/QueueView';
 import { GalleryView } from './features/gallery/GalleryView';
 import { MeView } from './features/me/MeView';
@@ -28,6 +29,26 @@ export const App: React.FC = () => {
   const pinCode = useSettingsStore((s) => s.pinCode);
 
   const [unlocked, setUnlocked] = useState(() => pinCode.length !== 4);
+  const [incomingImportUrl, setIncomingImportUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const checkHashImport = () => {
+      const hash = window.location.hash || '';
+      if (hash.includes('v=1&') && hash.includes('r=')) {
+        setIncomingImportUrl(window.location.href);
+      }
+    };
+    checkHashImport();
+    window.addEventListener('hashchange', checkHashImport);
+    return () => window.removeEventListener('hashchange', checkHashImport);
+  }, []);
+
+  const clearImportHash = () => {
+    setIncomingImportUrl(null);
+    if (window.location.hash.includes('v=1&')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
 
   useEffect(() => {
     if (pinCode.length !== 4) {
@@ -85,6 +106,18 @@ export const App: React.FC = () => {
       {screen === 'queue' && <QueueView />}
       {screen === 'memories' && <StatsView />}
       {screen === 'me' && <MeView />}
+
+      {incomingImportUrl && unlocked && (
+        <ChekirokuBridgeModal
+          initialTab="import"
+          initialImportUrl={incomingImportUrl}
+          onClose={clearImportHash}
+          onImported={() => {
+            clearImportHash();
+            setScreen('gallery');
+          }}
+        />
+      )}
 
       {!unlocked && pinCode.length === 4 && (
         <PinLockOverlay expectedPin={pinCode} onUnlock={() => setUnlocked(true)} />

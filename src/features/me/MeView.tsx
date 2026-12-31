@@ -9,6 +9,7 @@ import {
   Globe,
   HardDrive,
   Heart,
+  Link2,
   Loader2,
   Lock,
   Palette,
@@ -38,6 +39,7 @@ import {
   THEME_OPTIONS,
   useSettingsStore,
 } from '../../store/settingsStore';
+import { ChekirokuBridgeModal } from '../export/ChekirokuBridgeModal';
 import { triggerDownload } from '../export/exportImage';
 
 function daysSince(dateStr?: string): number | null {
@@ -76,6 +78,7 @@ export const MeView: React.FC = () => {
   const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [showChekirokuBridge, setShowChekirokuBridge] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
 
@@ -503,6 +506,15 @@ export const MeView: React.FC = () => {
                 <span>匯出 JSON</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowChekirokuBridge(true)}
+              className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--lilac)] bg-[var(--lilac-soft)] px-3 text-xs font-black text-[#6f4ea8] transition active:scale-[0.99]"
+            >
+              <Link2 className="h-4 w-4" />
+              <span>匯出到 Chekiroku / AI 連結導入</span>
+            </button>
 
             <button
               type="button"
@@ -956,6 +968,16 @@ export const MeView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {showChekirokuBridge && (
+        <ChekirokuBridgeModal
+          onClose={() => setShowChekirokuBridge(false)}
+          onImported={(count) => {
+            setBackupMsg(`已由連結導入 ${count} 筆記錄到待補相 ♡`);
+            void loadInfo();
+          }}
+        />
       )}
 
       {showInstallGuide && (
