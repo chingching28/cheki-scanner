@@ -2,7 +2,16 @@ import { EventRecord } from '../../db/chekiDb';
 import { ChekiListItem } from '../../db/chekiRepository';
 import { isPendingPhoto } from './collectionMetrics';
 
-export type StatsPeriod = 'all' | 'year' | 'month';
+export type StatsPeriod = 'all' | 'year' | 'month' | 'custom';
+
+export interface StatsPeriodFilter {
+  period: StatsPeriod;
+  year: number;
+  /** 1-12 */
+  month: number;
+  customStart?: string;
+  customEnd?: string;
+}
 
 export interface MemberMilestone {
   number: number;
@@ -17,10 +26,22 @@ export interface MemberStat {
   count: number;
   pendingCount: number;
   sharePct: number;
+  /** Competition rank (1, 2, 3, 4, 4, 4, 7) */
+  rank: number;
   firstDate: string;
   latestDate: string;
   milestones: MemberMilestone[];
   chekis: ChekiListItem[];
+}
+
+export interface GroupStat {
+  name: string;
+  count: number;
+  pendingCount: number;
+  memberCount: number;
+  sharePct: number;
+  /** Competition rank (1, 2, 3, 4, 4, 4, 7) */
+  rank: number;
 }
 
 export interface MonthlyStat {
@@ -40,34 +61,73 @@ export interface StatsSummary {
   activeDays: number;
   favoritesCount: number;
   members: MemberStat[];
+  groups: GroupStat[];
   monthly: MonthlyStat[];
   topEvents: Array<{ name: string; count: number; date: string }>;
 }
 
 const MILESTONE_NUMBERS = [1, 10, 25, 50, 100, 200, 300, 500, 1000];
 
-export function matchesPeriod(dateStr: string, period: StatsPeriod): boolean {
-  if (period === 'all') return true;
+function normalizeFilter(filter: StatsPeriodFilter | StatsPeriod): StatsPeriodFilter {
+  if (typeof filter !== 'string') return filter;
   const now = new Date();
-  const yyyy = String(now.getFullYear());
-  const ym = `${yyyy}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  if (period === 'year') return (dateStr || '').startsWith(yyyy);
-  return (dateStr || '').startsWith(ym);
+  return {
+    period: filter,
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+  };
 }
 
-export function filterByPeriod(items: ChekiListItem[], period: StatsPeriod): ChekiListItem[] {
-  if (period === 'all') return items;
+export function matchesPeriod(dateStr: string, filterOrPeriod: StatsPeriodFilter | StatsPeriod): boolean {
+  const f = normalizeFilter(filterOrPeriod);
+  if (f.period === 'all') return true;
+  const d = (dateStr || '').trim();
+  if (!d) return false;
+  if (f.period === 'year') {
+    return d.startsWith(`${f.year}-`) || d === String(f.year);
+  }
+  if (f.period === 'month') {
+    const ym = `${f.year}-${String(f.month).padStart(2, '0')}`;
+    return d.startsWith(ym);
+  }
+  // custom range
+  if (f.customStart && d < f.customStart) return false;
+  if (f.customEnd && d > f.customEnd) return false;
+  return true;
+}
+
+export function filterByPeriod(
+  items: ChekiListItem[],
+  filterOrPeriod: StatsPeriodFilter | StatsPeriod,
+): ChekiListItem[] {
+  const f = normalizeFilter(filterOrPeriod);
+  if (f.period === 'all') return items;
   // Always use eventDate (activity/collection date), never photo-fill date
-  return items.filter((it) => matchesPeriod(it.eventDate || '', period));
+  return items.filter((it) => matchesPeriod(it.eventDate || '', f));
+}
+
+/** Assigns standard competition ranks (e.g. 1, 2, 3, 4, 4, 4, 7) to a descending-sorted list */
+export function assignCompetitionRanks<T extends { count: number }>(
+  sortedDesc: T[],
+): Array<T & { rank: number }> {
+  let prevCount: number | null = null;
+  let prevRank = 0;
+  return sortedDesc.map((item, idx) => {
+    const rank = prevCount !== null && item.count === prevCount ? prevRank : idx + 1;
+    prevCount = item.count;
+    prevRank = rank;
+    return { ...item, rank };
+  });
 }
 
 export function computeStats(
   items: ChekiListItem[],
-  period: StatsPeriod,
+  filterOrPeriod: StatsPeriodFilter | StatsPeriod,
   events: EventRecord[] = [],
 ): StatsSummary {
-  const filtered = filterByPeriod(items, period);
-  const filteredEvents = events.filter((ev) => matchesPeriod(ev.date || '', period));
+  const filter = normalizeFilter(filterOrPeriod);
+  const filtered = filterByPeriod(items, filter);
+  const filteredEvents = events.filter((ev) => matchesPeriod(ev.date || '', filter));
 
   const totalChekis = filtered.length;
   let completeChekis = 0;
@@ -116,7 +176,7 @@ export function computeStats(
   }
 
   // Build member stats & chronological milestones (total includes pending_photo)
-  const members: MemberStat[] = Array.from(memberMap.entries())
+  const rawMembers = Array.from(memberMap.entries())
     .map(([name, list]) => {
       const chrono = [...list].sort((a, b) => {
         if (a.eventDate !== b.eventDate) return a.eventDate.localeCompare(b.eventDate);
@@ -150,7 +210,29 @@ export function computeStats(
         chekis: list,
       };
     })
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const members: MemberStat[] = assignCompetitionRanks(rawMembers);
+
+  // Build group stats
+  const groupMap = new Map<string, { list: ChekiListItem[]; memberSet: Set<string> }>();
+  for (const item of filtered) {
+    const gKey = item.groupName.trim() || '個人 / 未分類';
+    const entry = groupMap.get(gKey) ?? { list: [], memberSet: new Set<string>() };
+    entry.list.push(item);
+    if (item.memberName.trim()) entry.memberSet.add(item.memberName.trim());
+    groupMap.set(gKey, entry);
+  }
+  const rawGroups = Array.from(groupMap.entries())
+    .map(([name, { list, memberSet }]) => ({
+      name,
+      count: list.length,
+      pendingCount: list.filter((it) => isPendingPhoto(it)).length,
+      memberCount: memberSet.size,
+      sharePct: totalChekis > 0 ? Math.round((list.length / totalChekis) * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const groups: GroupStat[] = assignCompetitionRanks(rawGroups);
 
   const sortedMonths = Array.from(monthMap.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
@@ -177,6 +259,7 @@ export function computeStats(
     activeDays: eventDaySet.size,
     favoritesCount,
     members,
+    groups,
     monthly: sortedMonths,
     topEvents,
   };

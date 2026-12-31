@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BarChart3,
   Calendar,
+  ChevronLeft,
   ChevronRight,
+  Crown,
   Hash,
   Loader2,
   Share2,
@@ -10,12 +13,14 @@ import {
   Smartphone,
   Sparkles,
   Ticket,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
 import { TabBar } from '../../components/TabBar';
 import {
+  CollectionItemType,
   EventRecord,
   ExpenseRecord,
   OshiProfile,
@@ -25,12 +30,35 @@ import {
 import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
-import { useSettingsStore } from '../../store/settingsStore';
+import { OSHI_COLOR_PRESETS, useSettingsStore } from '../../store/settingsStore';
 import { saveOrShareImages } from '../export/exportImage';
 import { QuickCountModal } from '../gallery/QuickCountModal';
 import { isPendingPhoto } from './collectionMetrics';
 import { generateChekiWallpaper, generateStatsShareCard } from './shareCardGenerator';
-import { MemberStat, StatsPeriod, computeStats, matchesPeriod } from './statsEngine';
+import {
+  MemberStat,
+  StatsPeriod,
+  StatsPeriodFilter,
+  assignCompetitionRanks,
+  computeStats,
+  matchesPeriod,
+} from './statsEngine';
+
+const ITEM_TYPE_FILTER_OPTIONS: Array<{ id: CollectionItemType | 'all'; label: string }> = [
+  { id: 'all', label: '全部類型' },
+  { id: 'cheki', label: '拍立得' },
+  { id: 'photocard', label: '小卡' },
+  { id: 'goods', label: '周邊' },
+  { id: 'other', label: '其他' },
+];
+
+function colorForKey(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return OSHI_COLOR_PRESETS[hash % OSHI_COLOR_PRESETS.length];
+}
 
 export const StatsView: React.FC = () => {
   const { t } = useT();
@@ -45,11 +73,50 @@ export const StatsView: React.FC = () => {
   const [oshis, setOshis] = useState<OshiProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [period, setPeriod] = useState<StatsPeriod>('all');
+  const now = useMemo(() => new Date(), []);
+  const [period, setPeriod] = useState<StatsPeriod>('month');
+  const [selectedYear, setSelectedYear] = useState(() => now.getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(() => now.getMonth() + 1);
+  const [customStart, setCustomStart] = useState(() => {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}-01`;
+  });
+  const [customEnd, setCustomEnd] = useState(() => {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
+  const [rankTab, setRankTab] = useState<'member' | 'group'>('member');
+  const [rankItemType, setRankItemType] = useState<CollectionItemType | 'all'>('all');
+  const [rankGroupFilter, setRankGroupFilter] = useState<string>('all');
+
   const [hashtags, setHashtags] = useState('#推藏 #拍立得');
   const [selectedMember, setSelectedMember] = useState<MemberStat | null>(null);
   const [generating, setGenerating] = useState<'card' | 'wallpaper' | null>(null);
   const [showQuickCount, setShowQuickCount] = useState(false);
+
+  const periodFilter: StatsPeriodFilter = useMemo(
+    () => ({
+      period,
+      year: selectedYear,
+      month: selectedMonth,
+      customStart,
+      customEnd,
+    }),
+    [period, selectedYear, selectedMonth, customStart, customEnd],
+  );
+
+  const shiftPeriod = (delta: number) => {
+    if (period === 'year') {
+      setSelectedYear((y) => y + delta);
+    } else if (period === 'month') {
+      const d = new Date(selectedYear, selectedMonth - 1 + delta, 1);
+      setSelectedYear(d.getFullYear());
+      setSelectedMonth(d.getMonth() + 1);
+    }
+  };
 
   const refresh = async () => {
     setLoading(true);
@@ -76,17 +143,100 @@ export const StatsView: React.FC = () => {
   }, []);
 
   const summary = useMemo(
-    () => computeStats(records, period, events),
-    [records, period, events],
+    () => computeStats(records, periodFilter, events),
+    [records, periodFilter, events],
   );
 
+  const oshiColorByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const o of oshis) {
+      if (o.name.trim()) map.set(o.name.trim(), o.color);
+    }
+    return map;
+  }, [oshis]);
+
+  const availableRankGroups = useMemo(() => {
+    const set = new Set<string>();
+    for (const g of summary.groups) {
+      if (g.name) set.add(g.name);
+    }
+    return Array.from(set);
+  }, [summary.groups]);
+
+  // Filtered ranking records (by itemType & group) for the Chekiroku-style ranking section
+  const { rankedMembers, rankedGroups, rankTotalCount } = useMemo(() => {
+    const periodRecords = records.filter((r) => matchesPeriod(r.eventDate || '', periodFilter));
+    const filtered = periodRecords.filter((r) => {
+      if (rankItemType !== 'all' && (r.itemType ?? 'cheki') !== rankItemType) return false;
+      if (rankGroupFilter !== 'all') {
+        const g = r.groupName.trim() || '個人 / 未分類';
+        if (g !== rankGroupFilter) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+
+    // Member ranking (tie-aware competition ranks)
+    const mMap = new Map<string, { list: ChekiListItem[]; groupName: string }>();
+    for (const r of filtered) {
+      const mKey = r.memberName.trim() || '—';
+      const entry = mMap.get(mKey) ?? { list: [], groupName: '' };
+      entry.list.push(r);
+      if (!entry.groupName && r.groupName.trim()) entry.groupName = r.groupName.trim();
+      mMap.set(mKey, entry);
+    }
+    const memberStatByName = new Map(summary.members.map((m) => [m.name, m]));
+    const rawM = Array.from(mMap.entries())
+      .map(([name, { list, groupName }]) => {
+        const base = memberStatByName.get(name);
+        return {
+          name,
+          groupName: groupName || base?.groupName || '',
+          count: list.length,
+          pendingCount: list.filter((it) => isPendingPhoto(it)).length,
+          sharePct: total > 0 ? Math.round((list.length / total) * 100) : 0,
+          firstDate: base?.firstDate ?? '',
+          latestDate: base?.latestDate ?? '',
+          milestones: base?.milestones ?? [],
+          chekis: list,
+        };
+      })
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+    // Group ranking (tie-aware competition ranks)
+    const gMap = new Map<string, { list: ChekiListItem[]; memberSet: Set<string> }>();
+    for (const r of filtered) {
+      const gKey = r.groupName.trim() || '個人 / 未分類';
+      const entry = gMap.get(gKey) ?? { list: [], memberSet: new Set<string>() };
+      entry.list.push(r);
+      if (r.memberName.trim()) entry.memberSet.add(r.memberName.trim());
+      gMap.set(gKey, entry);
+    }
+    const rawG = Array.from(gMap.entries())
+      .map(([name, { list, memberSet }]) => ({
+        name,
+        count: list.length,
+        pendingCount: list.filter((it) => isPendingPhoto(it)).length,
+        memberCount: memberSet.size,
+        sharePct: total > 0 ? Math.round((list.length / total) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+    return {
+      rankedMembers: assignCompetitionRanks(rawM) as MemberStat[],
+      rankedGroups: assignCompetitionRanks(rawG),
+      rankTotalCount: total,
+    };
+  }, [records, periodFilter, rankItemType, rankGroupFilter, summary.members]);
+
   const periodEvents = useMemo(
-    () => events.filter((ev) => matchesPeriod(ev.date, period)),
-    [events, period],
+    () => events.filter((ev) => matchesPeriod(ev.date, periodFilter)),
+    [events, periodFilter],
   );
   const periodExpenseTotal = useMemo(() => {
     const manual = expenses
-      .filter((ex) => matchesPeriod(ex.date, period))
+      .filter((ex) => matchesPeriod(ex.date, periodFilter))
       .reduce((s, ex) => s + ex.totalAmount, 0);
     const coveredBatches = new Set(
       expenses.map((ex) => ex.countBatchId).filter(Boolean),
@@ -100,7 +250,7 @@ export const StatsView: React.FC = () => {
     const chekiOnly = records
       .filter(
         (c) =>
-          matchesPeriod(c.eventDate, period) &&
+          matchesPeriod(c.eventDate, periodFilter) &&
           (!c.countBatchId || !coveredBatches.has(c.countBatchId)),
       )
       .reduce((s, c) => {
@@ -113,7 +263,7 @@ export const StatsView: React.FC = () => {
         return s + (p > 0 ? p : 0);
       }, 0);
     return manual + chekiOnly;
-  }, [expenses, records, oshis, period]);
+  }, [expenses, records, oshis, periodFilter]);
 
   const totalTicketBalance = useMemo(
     () => tickets.reduce((s, tk) => s + tk.balance, 0),
@@ -133,7 +283,13 @@ export const StatsView: React.FC = () => {
   );
 
   const periodLabel =
-    period === 'all' ? t.periodAll : period === 'year' ? t.periodYear : t.periodMonth;
+    period === 'all'
+      ? t.periodAll
+      : period === 'year'
+        ? `${selectedYear}年`
+        : period === 'month'
+          ? `${selectedYear}年${selectedMonth}月`
+          : `${customStart || '…'} ~ ${customEnd || '…'}`;
 
   const handleGenerateShareCard = async () => {
     setGenerating('card');
@@ -258,18 +414,82 @@ export const StatsView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Period Segmented Switcher */}
-              <div className="seg" role="group" aria-label="Period">
-                {(['all', 'year', 'month'] as StatsPeriod[]).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPeriod(p)}
-                    className={period === p ? 'on' : ''}
-                  >
-                    {p === 'all' ? t.periodAll : p === 'year' ? t.periodYear : t.periodMonth}
-                  </button>
-                ))}
+              {/* Period Segmented Switcher (全部 | 年 | 月 | 自訂) + Date Stepper */}
+              <div className="space-y-2">
+                <div className="seg" role="group" aria-label="Period">
+                  {(
+                    [
+                      ['all', '全部'],
+                      ['year', '年'],
+                      ['month', '月'],
+                      ['custom', '自訂'],
+                    ] as Array<[StatsPeriod, string]>
+                  ).map(([p, label]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPeriod(p)}
+                      className={period === p ? 'on' : ''}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {(period === 'year' || period === 'month') && (
+                  <div className="card-white flex items-center justify-between px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => shiftPeriod(-1)}
+                      aria-label="上一期"
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--panel2)] text-[var(--ink)] active:scale-95"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="round text-[16px] font-black text-[var(--ink)]">
+                      {period === 'year'
+                        ? `${selectedYear}年`
+                        : `${selectedYear}年${selectedMonth}月`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => shiftPeriod(1)}
+                      aria-label="下一期"
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--panel2)] text-[var(--ink)] active:scale-95"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
+                {period === 'custom' && (
+                  <div className="card-white space-y-2 p-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-[10.5px] font-black text-[var(--muted)]">
+                          開始日期
+                        </label>
+                        <input
+                          type="date"
+                          value={customStart}
+                          onChange={(e) => setCustomStart(e.target.value)}
+                          className="input py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-[10.5px] font-black text-[var(--muted)]">
+                          結束日期
+                        </label>
+                        <input
+                          type="date"
+                          value={customEnd}
+                          onChange={(e) => setCustomEnd(e.target.value)}
+                          className="input py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Activity & Spending Summary (works even with 0 photos! Spec 2.3) */}
@@ -356,55 +576,312 @@ export const StatsView: React.FC = () => {
                 </section>
               )}
 
-              {/* Member Leaderboard (includes pending_photo count + badge) */}
-              {summary.members.length > 0 && (
-                <section className="space-y-2">
-                  <p className="field-label mb-1">{t.sectionMemberRank}</p>
-                  {summary.members.map((m, idx) => (
+              {/* Original OshiVault Podium & Proportion Ranking Section */}
+              <section className="card-white space-y-3.5">
+                {/* Header: Segmented Toggle (按推 | 按團體) + Share button */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="seg flex-1 max-w-[180px]">
                     <button
-                      key={m.name}
                       type="button"
-                      onClick={() => setSelectedMember(m)}
-                      className="card-white flex w-full items-center gap-3 text-left active:scale-[0.99] transition"
+                      onClick={() => setRankTab('member')}
+                      className={rankTab === 'member' ? 'on' : ''}
                     >
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black shadow ${
-                          idx === 0
-                            ? 'bg-[var(--pink)] text-white'
-                            : idx === 1
-                              ? 'bg-[#f08a5c] text-white'
-                              : 'bg-[var(--panel2)] text-[var(--muted)]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[14.5px] font-black text-[var(--ink)]">
-                            {m.name}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {m.pendingCount > 0 && (
-                              <span className="pill butter text-[10px]">
-                                +{m.pendingCount} 待補
-                              </span>
-                            )}
-                            <span className="text-sm font-black text-[var(--pink-deep)]">
-                              {m.count}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="progress mt-1.5">
-                          <i style={{ width: `${Math.max(8, m.sharePct)}%` }} />
-                        </div>
-                      </div>
-
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+                      按推排行
                     </button>
-                  ))}
-                </section>
-              )}
+                    <button
+                      type="button"
+                      onClick={() => setRankTab('group')}
+                      className={rankTab === 'group' ? 'on' : ''}
+                    >
+                      按團體
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={generating !== null || summary.totalChekis === 0}
+                    onClick={() => void handleGenerateShareCard()}
+                    className="chip pink on min-h-[34px] gap-1 px-3 py-1 text-[11px] disabled:opacity-40"
+                    title="匯出統計圖"
+                  >
+                    {generating === 'card' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>分享排行</span>
+                  </button>
+                </div>
+
+                {/* Filter Bar + Summary Strip */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    aria-label="類型篩選"
+                    value={rankItemType}
+                    onChange={(e) =>
+                      setRankItemType(e.target.value as CollectionItemType | 'all')
+                    }
+                    className="rounded-full border-2 border-[var(--line)] bg-[var(--panel2)] px-2.5 py-1 text-[11px] font-black text-[var(--ink)] outline-none"
+                  >
+                    {ITEM_TYPE_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {availableRankGroups.length > 0 && (
+                    <select
+                      aria-label="團體篩選"
+                      value={rankGroupFilter}
+                      onChange={(e) => setRankGroupFilter(e.target.value)}
+                      className="rounded-full border-2 border-[var(--line)] bg-[var(--panel2)] px-2.5 py-1 text-[11px] font-black text-[var(--ink)] outline-none"
+                    >
+                      <option value="all">全部團體</option>
+                      {availableRankGroups.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <div className="ml-auto inline-flex items-center gap-2 rounded-full bg-[var(--pink-soft)] px-3 py-1 text-[11px] font-black text-[var(--pink-deep)]">
+                    <span className="inline-flex items-center gap-1">
+                      <BarChart3 className="h-3 w-3" />
+                      共 {rankTotalCount} 張
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {rankTab === 'member'
+                        ? `${rankedMembers.length} 位推`
+                        : `${rankedGroups.length} 團`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Member Ranking: Top-3 Pastel Podium + Oshi-Color Proportion Bars */}
+                {rankTab === 'member' ? (
+                  rankedMembers.length === 0 ? (
+                    <p className="py-5 text-center text-xs font-bold text-[var(--muted)]">
+                      呢段時間暫時未有記錄 ♡
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {/* Cute Top-3 Podium when 2+ members */}
+                      {rankedMembers.length >= 2 && (
+                        <div className="grid grid-cols-3 items-end gap-2 pt-1">
+                          {[rankedMembers[1], rankedMembers[0], rankedMembers[2]].map(
+                            (m, slotIdx) => {
+                              if (!m) {
+                                return <div key={`empty_${slotIdx}`} />;
+                              }
+                              const isFirst = slotIdx === 1;
+                              const oshiColor =
+                                oshiColorByName.get(m.name) ?? colorForKey(m.name);
+                              const initial = Array.from(m.name.trim())[0] || '♡';
+                              return (
+                                <button
+                                  key={m.name}
+                                  type="button"
+                                  onClick={() => setSelectedMember(m)}
+                                  className={`flex flex-col items-center rounded-2xl border-2 px-2 text-center transition active:scale-[0.98] ${
+                                    isFirst
+                                      ? 'border-[var(--pink)] bg-gradient-to-b from-[var(--pink-soft)] to-white py-3 shadow-sm'
+                                      : 'border-[var(--line)] bg-[var(--panel2)] py-2.5'
+                                  }`}
+                                >
+                                  {isFirst ? (
+                                    <Crown className="mb-1 h-4 w-4 text-[#e5a000]" />
+                                  ) : (
+                                    <span className="mb-1 text-[10px] font-black text-[var(--muted)]">
+                                      #{m.rank}
+                                    </span>
+                                  )}
+                                  <span
+                                    className="round flex h-10 w-10 items-center justify-center rounded-full border-2 border-white text-sm font-black text-white shadow-sm"
+                                    style={{ background: oshiColor }}
+                                  >
+                                    {initial}
+                                  </span>
+                                  <b className="mt-1.5 w-full truncate text-xs font-black text-[var(--ink)]">
+                                    {m.name}
+                                  </b>
+                                  {m.groupName && (
+                                    <span className="w-full truncate text-[10px] font-bold text-[var(--muted)]">
+                                      {m.groupName}
+                                    </span>
+                                  )}
+                                  <span
+                                    className="round mt-1 text-[15px] font-black"
+                                    style={{ color: oshiColor }}
+                                  >
+                                    {m.count}
+                                    <span className="ml-0.5 text-[10px] font-bold text-[var(--muted)]">
+                                      張
+                                    </span>
+                                  </span>
+                                </button>
+                              );
+                            },
+                          )}
+                        </div>
+                      )}
+
+                      {/* Full Oshi-Color Proportion Ranking List (with competition tie-ranks) */}
+                      <div className="space-y-2">
+                        {rankedMembers.map((m) => {
+                          const oshiColor =
+                            oshiColorByName.get(m.name) ?? colorForKey(m.name);
+                          const initial = Array.from(m.name.trim())[0] || '♡';
+                          return (
+                            <button
+                              key={m.name}
+                              type="button"
+                              onClick={() => setSelectedMember(m)}
+                              className="flex w-full items-center gap-2.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] px-3 py-2.5 text-left transition active:scale-[0.99]"
+                            >
+                              <span
+                                className={`round w-7 shrink-0 text-center text-xs font-black ${
+                                  m.rank === 1
+                                    ? 'text-[var(--pink-deep)]'
+                                    : m.rank === 2
+                                      ? 'text-[#e8734f]'
+                                      : m.rank === 3
+                                        ? 'text-[#d99b00]'
+                                        : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                #{m.rank}
+                              </span>
+
+                              <span
+                                className="round flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black text-white shadow-sm"
+                                style={{ background: oshiColor }}
+                              >
+                                {initial}
+                              </span>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <b className="truncate text-[13.5px] font-black text-[var(--ink)]">
+                                      {m.name}
+                                    </b>
+                                    {m.groupName && (
+                                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[var(--muted)]">
+                                        {m.groupName}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex shrink-0 items-baseline gap-1">
+                                    {m.pendingCount > 0 && (
+                                      <span className="pill butter text-[9px]">
+                                        +{m.pendingCount}待補
+                                      </span>
+                                    )}
+                                    <span className="round text-[15px] font-black text-[var(--ink)]">
+                                      {m.count}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-[var(--muted)]">
+                                      ({m.sharePct}%)
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{
+                                      width: `${Math.max(6, m.sharePct)}%`,
+                                      background: oshiColor,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                ) : rankedGroups.length === 0 ? (
+                  <p className="py-5 text-center text-xs font-bold text-[var(--muted)]">
+                    呢段時間暫時未有記錄 ♡
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {rankedGroups.map((g) => {
+                      const groupColor = colorForKey(g.name);
+                      return (
+                        <button
+                          key={g.name}
+                          type="button"
+                          onClick={() => {
+                            setRankGroupFilter(g.name);
+                            setRankTab('member');
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] px-3 py-2.5 text-left transition active:scale-[0.99]"
+                        >
+                          <span
+                            className={`round w-7 shrink-0 text-center text-xs font-black ${
+                              g.rank === 1
+                                ? 'text-[var(--pink-deep)]'
+                                : g.rank === 2
+                                  ? 'text-[#e8734f]'
+                                  : g.rank === 3
+                                    ? 'text-[#d99b00]'
+                                    : 'text-[var(--muted)]'
+                            }`}
+                          >
+                            #{g.rank}
+                          </span>
+
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white text-white shadow-sm"
+                            style={{ background: groupColor }}
+                          >
+                            <Users className="h-4 w-4" />
+                          </span>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="min-w-0">
+                                <b className="block truncate text-[13.5px] font-black text-[var(--ink)]">
+                                  {g.name}
+                                </b>
+                                <span className="text-[10.5px] font-bold text-[var(--muted)]">
+                                  {g.memberCount} 位推 · 點擊睇團內排行
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-baseline gap-1">
+                                <span className="round text-[15px] font-black text-[var(--ink)]">
+                                  {g.count}
+                                </span>
+                                <span className="text-[10px] font-bold text-[var(--muted)]">
+                                  ({g.sharePct}%)
+                                </span>
+                              </div>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
+                              <div
+                                className="h-full rounded-full transition-all"
+                                style={{
+                                  width: `${Math.max(6, g.sharePct)}%`,
+                                  background: groupColor,
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
 
               {/* Share & Wallpaper Studio (clearly states when photos are required) */}
               <section className="card-white space-y-3">
