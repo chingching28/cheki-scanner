@@ -11,9 +11,18 @@ import {
   Undo2,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
-import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
+import {
+  INSTAX_FORMAT_LIST,
+  isLandscapeCard,
+  suggestInstaxFormat,
+} from '../../constants/instaxFormats';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
-import { Point2D, Quad, getDefaultQuad } from '../../engine/homography';
+import {
+  Point2D,
+  Quad,
+  estimateQuadAspectRatio,
+  getDefaultQuad,
+} from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, renderChekiToBlob } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
@@ -286,12 +295,18 @@ export const CornerOverlay: React.FC = () => {
   const handleProceed = async () => {
     const img = imgRef.current;
 
-    // Single frame: standard flow -> EnhancePanel
+    // Single frame: standard flow -> EnhancePanel (auto-detect landscape Chekis!)
     if (frames.length === 1) {
       updateActiveQuad(frames[0]);
+      const srcW = img?.naturalWidth || item.sourceWidth;
+      const srcH = img?.naturalHeight || item.sourceHeight;
+      const ratio = estimateQuadAspectRatio(frames[0], srcW, srcH);
+      const landscape = isLandscapeCard(ratio, item.formatId);
       if (img) {
         const wbGains = computeWhiteBorderAWB(img, frames[0], item.formatId);
-        updateActiveEnhance({ wbGains });
+        updateActiveEnhance({ wbGains, landscape, rotation: 0 });
+      } else {
+        updateActiveEnhance({ landscape, rotation: 0 });
       }
       setScreen('enhance');
       return;
@@ -300,29 +315,44 @@ export const CornerOverlay: React.FC = () => {
     // Multiple manual frames: render frame #1 onto activeItem, and spawn N-1 cloned items in Queue
     setSplitting(true);
     try {
+      const srcW = img?.naturalWidth || item.sourceWidth;
+      const srcH = img?.naturalHeight || item.sourceHeight;
+
       // 1) Update first item
       const q0 = frames[0];
+      const ratio0 = estimateQuadAspectRatio(q0, srcW, srcH);
+      const fmt0 = suggestInstaxFormat(ratio0);
+      const landscape0 = isLandscapeCard(ratio0, fmt0);
       updateActiveQuad(q0);
-      const wb0 = img ? computeWhiteBorderAWB(img, q0, item.formatId) : item.enhance.wbGains;
-      const enh0 = { ...item.enhance, wbGains: wb0 };
-      updateActiveEnhance({ wbGains: wb0 });
+      updateActiveFormat(fmt0);
+      const wb0 = img ? computeWhiteBorderAWB(img, q0, fmt0) : item.enhance.wbGains;
+      const enh0 = { ...item.enhance, wbGains: wb0, landscape: landscape0, rotation: 0 as const };
+      updateActiveEnhance({ wbGains: wb0, landscape: landscape0, rotation: 0 });
       if (img) {
-        const blob0 = await renderChekiToBlob(img, q0, item.formatId, item.cropMode, enh0);
+        const blob0 = await renderChekiToBlob(img, q0, fmt0, item.cropMode, enh0);
         setItemOutput(item.id, blob0);
       }
 
-      // 2) Create new queue items for frames #2..#N
+      // 2) Create new queue items for frames #2..#N (each auto-detects portrait vs landscape!)
       for (let i = 1; i < frames.length; i++) {
         const qi = frames[i];
+        const ratioI = estimateQuadAspectRatio(qi, srcW, srcH);
+        const fmtI = suggestInstaxFormat(ratioI);
+        const landscapeI = isLandscapeCard(ratioI, fmtI);
         const wbi = img
-          ? computeWhiteBorderAWB(img, qi, item.formatId)
+          ? computeWhiteBorderAWB(img, qi, fmtI)
           : DEFAULT_ENHANCE_PARAMS.wbGains;
-        const enhi = { ...DEFAULT_ENHANCE_PARAMS, wbGains: wbi };
+        const enhi = {
+          ...DEFAULT_ENHANCE_PARAMS,
+          wbGains: wbi,
+          landscape: landscapeI,
+          rotation: 0 as const,
+        };
         const clonedUrl = item.sourceBlob
           ? URL.createObjectURL(item.sourceBlob)
           : item.sourceUrl;
         const outputBlob = img
-          ? await renderChekiToBlob(img, qi, item.formatId, item.cropMode, enhi)
+          ? await renderChekiToBlob(img, qi, fmtI, item.cropMode, enhi)
           : undefined;
         const outputUrl = outputBlob ? URL.createObjectURL(outputBlob) : undefined;
 
@@ -333,7 +363,7 @@ export const CornerOverlay: React.FC = () => {
             sourceWidth: item.sourceWidth,
             sourceHeight: item.sourceHeight,
             quad: qi,
-            formatId: item.formatId,
+            formatId: fmtI,
             cropMode: item.cropMode,
             enhance: enhi,
             outputBlob,

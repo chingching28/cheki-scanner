@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   Loader2,
   RotateCcw,
+  RotateCw,
   Sparkles,
 } from 'lucide-react';
 import { INSTAX_FORMAT_LIST } from '../../constants/instaxFormats';
@@ -476,7 +477,7 @@ export const EnhancePanel: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {INSTAX_FORMAT_LIST.map((spec) => (
                 <button
                   key={spec.id}
@@ -492,6 +493,33 @@ export const EnhancePanel: React.FC = () => {
                   {spec.shortLabel}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() =>
+                  applyEnhancePatch({ landscape: !item.enhance.landscape })
+                }
+                className={`chip min-h-[32px] px-2.5 py-0.5 text-[11px] ${
+                  item.enhance.landscape ? 'on' : ''
+                }`}
+              >
+                {item.enhance.landscape ? '橫向' : '直向'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextRot = (((item.enhance.rotation ?? 0) + 90) % 360) as
+                    | 0
+                    | 90
+                    | 180
+                    | 270;
+                  applyEnhancePatch({ rotation: nextRot });
+                }}
+                aria-label="旋轉 90°"
+                className="chip min-h-[32px] gap-1 px-2.5 py-0.5 text-[11px]"
+              >
+                <RotateCw className="h-3 w-3" />
+                <span>旋轉</span>
+              </button>
             </div>
           </div>
 

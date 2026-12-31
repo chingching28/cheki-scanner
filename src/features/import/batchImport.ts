@@ -1,4 +1,4 @@
-import { suggestInstaxFormat } from '../../constants/instaxFormats';
+import { isLandscapeCard, suggestInstaxFormat } from '../../constants/instaxFormats';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { estimateQuadAspectRatio, getDefaultQuad } from '../../engine/homography';
 import { DEFAULT_ENHANCE_PARAMS, renderChekiToBlob } from '../../engine/webglRenderer';
@@ -48,10 +48,13 @@ export async function processBatchFiles(
     const quad = res.detected ? res.quad : getDefaultQuad();
     const ratio = estimateQuadAspectRatio(quad, img.naturalWidth, img.naturalHeight);
     const formatId = suggestInstaxFormat(ratio);
+    const landscape = isLandscapeCard(ratio, formatId);
     const wbGains = computeWhiteBorderAWB(img, quad, formatId);
     const enhance = {
       ...DEFAULT_ENHANCE_PARAMS,
       wbGains,
+      landscape,
+      rotation: 0 as const,
     };
 
     const id = addItem(

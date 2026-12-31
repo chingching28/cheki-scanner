@@ -19,6 +19,10 @@ export interface EnhanceParams {
   shadowLift: number;
   /** 0.0 to 1.0 anti-glare & dehaze for glossy Instax plastic film */
   dehaze?: number;
+  /** True for horizontal/landscape Mini or Square Chekis (swaps output width/height) */
+  landscape?: boolean;
+  /** Clockwise output rotation in degrees (0, 90, 180, 270) */
+  rotation?: 0 | 90 | 180 | 270;
 }
 
 export const DEFAULT_ENHANCE_PARAMS: EnhanceParams = {
@@ -31,7 +35,17 @@ export const DEFAULT_ENHANCE_PARAMS: EnhanceParams = {
   sharpen: 0.28,
   shadowLift: 0.14,
   dehaze: 0.12,
+  landscape: false,
+  rotation: 0,
 };
+
+function rotateQuadCW(quad: Quad, rotation: 0 | 90 | 180 | 270): Quad {
+  const [tl, tr, br, bl] = quad;
+  if (rotation === 90) return [bl, tl, tr, br];
+  if (rotation === 180) return [br, bl, tl, tr];
+  if (rotation === 270) return [tr, br, bl, tl];
+  return quad;
+}
 
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_pos;
@@ -265,8 +279,12 @@ export class WebGLChekiRenderer {
     const gl = this.gl;
     const spec = INSTAX_FORMATS[formatId];
     const baseRes = cropMode === 'full' ? spec.fullResolution : spec.photoResolution;
-    const width = Math.max(1, Math.round(baseRes.width * scaleFactor));
-    const height = Math.max(1, Math.round(baseRes.height * scaleFactor));
+    const rot = params.rotation ?? 0;
+    const swapDims = Boolean(params.landscape) !== (rot === 90 || rot === 270);
+    const outBaseW = swapDims ? baseRes.height : baseRes.width;
+    const outBaseH = swapDims ? baseRes.width : baseRes.height;
+    const width = Math.max(1, Math.round(outBaseW * scaleFactor));
+    const height = Math.max(1, Math.round(outBaseH * scaleFactor));
 
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
@@ -278,7 +296,8 @@ export class WebGLChekiRenderer {
         ? { uMin: 0, vMin: 0, uMax: 1, vMax: 1 }
         : spec.photoWindowUV;
 
-    const H = computeDestToSrcHomography(quad, dstRect);
+    const effectiveQuad = rotateQuadCW(quad, rot);
+    const H = computeDestToSrcHomography(effectiveQuad, dstRect);
     const wb = params.autoWhiteBalance ? params.wbGains : NEUTRAL_WB_GAINS;
 
     gl.viewport(0, 0, width, height);
