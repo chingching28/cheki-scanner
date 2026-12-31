@@ -56,6 +56,7 @@ export const CameraView: React.FC = () => {
   const items = useScanStore((s) => s.items);
   const addItem = useScanStore((s) => s.addItem);
   const setScreen = useScanStore((s) => s.setScreen);
+  const setCornerBackScreen = useScanStore((s) => s.setCornerBackScreen);
 
   const captureVideoFrame = useCallback(
     async (detectedQuad?: Quad | null) => {
@@ -108,9 +109,10 @@ export const CameraView: React.FC = () => {
         true
       );
       resetStabilizer();
+      setCornerBackScreen('camera');
       setScreen('corners');
     },
-    [addItem, digitalZoom, resetStabilizer, setScreen]
+    [addItem, digitalZoom, resetStabilizer, setCornerBackScreen, setScreen]
   );
 
   const handleSelectZoom = useCallback(

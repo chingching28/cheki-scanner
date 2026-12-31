@@ -45,11 +45,14 @@ interface ScanStoreState {
   activeItemId: string | null;
   /** When set, scanning/adding a photo fills this exact pending_photo record instead of creating a new one */
   fillPendingId: string | null;
+  /** Where CornerOverlay's back button should return ('camera' or 'queue') */
+  cornerBackScreen: 'camera' | 'queue';
   /** Optional target YYYY-MM when jumping from Gallery -> Events Calendar */
   calendarJumpMonth: { year: number; month: number } | null;
 
   setScreen: (screen: AppScreen) => void;
   setFillPendingId: (id: string | null) => void;
+  setCornerBackScreen: (s: 'camera' | 'queue') => void;
   setCalendarJumpMonth: (m: { year: number; month: number } | null) => void;
   setEngineStatus: (ready: boolean, mode: DetectorEngineMode, message: string) => void;
   setOfflineReady: (ready: boolean) => void;
@@ -97,10 +100,12 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
   items: [],
   activeItemId: null,
   fillPendingId: null,
+  cornerBackScreen: 'camera',
   calendarJumpMonth: null,
 
   setScreen: (screen) => set({ screen }),
   setFillPendingId: (fillPendingId) => set({ fillPendingId }),
+  setCornerBackScreen: (cornerBackScreen) => set({ cornerBackScreen }),
   setCalendarJumpMonth: (calendarJumpMonth) => set({ calendarJumpMonth }),
   setEngineStatus: (engineReady, engineMode, engineMessage) =>
     set({ engineReady, engineMode, engineMessage }),
@@ -155,6 +160,11 @@ export const useScanStore = create<ScanStoreState>((set, get) => ({
     set((state) => ({
       activeItemId: id,
       screen: targetScreen ?? state.screen,
+      // When jumping from Queue -> Corners, remember to return to Queue (not Camera!)
+      cornerBackScreen:
+        state.screen === 'queue' && targetScreen === 'corners'
+          ? 'queue'
+          : state.cornerBackScreen,
     })),
 
   updateActiveQuad: (quad) =>

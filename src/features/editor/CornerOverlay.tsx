@@ -102,6 +102,7 @@ export const CornerOverlay: React.FC = () => {
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
+  const cornerBackScreen = useScanStore((s) => s.cornerBackScreen);
   const addItem = useScanStore((s) => s.addItem);
   const setItemOutput = useScanStore((s) => s.setItemOutput);
   const updateActiveQuad = useScanStore((s) => s.updateActiveQuad);
@@ -388,9 +389,13 @@ export const CornerOverlay: React.FC = () => {
     >
       {/* Header */}
       <div className="safe-top flex items-center justify-between border-b-2 border-dashed border-[var(--line)] bg-[var(--panel2)] px-4 py-2">
-        <button type="button" onClick={() => setScreen('camera')} className="back">
+        <button
+          type="button"
+          onClick={() => setScreen(cornerBackScreen === 'queue' ? 'queue' : 'camera')}
+          className="back"
+        >
           <ChevronLeft className="h-4 w-4" />
-          <span>{t.btnRetake}</span>
+          <span>{cornerBackScreen === 'queue' ? '已掃清單' : t.btnRetake}</span>
         </button>
 
         <span className="round text-[16px] font-black text-[var(--ink)]">

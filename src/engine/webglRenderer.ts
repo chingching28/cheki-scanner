@@ -322,12 +322,19 @@ export class WebGLChekiRenderer {
     gl.bindVertexArray(null);
   }
 
-  public dispose() {
+  public dispose(releaseContext = true) {
     const gl = this.gl;
     if (this.texture) gl.deleteTexture(this.texture);
     if (this.vao) gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.program);
     this.texture = null;
+    this.vao = null;
+    if (releaseContext) {
+      // Immediately release GPU WebGL2 context so iOS Safari never hits its active-context limit
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+    }
   }
 }
 

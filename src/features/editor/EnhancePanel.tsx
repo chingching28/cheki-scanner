@@ -106,30 +106,42 @@ export const EnhancePanel: React.FC = () => {
   useEffect(() => {
     if (!item || !canvasRef.current) return;
     let cancelled = false;
+    let fallbackObjUrl: string | null = null;
     setImageLoaded(false);
     clearAiResult();
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (cancelled || !canvasRef.current) return;
-      imgRef.current = img;
-      try {
-        if (!rendererRef.current) {
-          rendererRef.current = new WebGLChekiRenderer(canvasRef.current);
+    const loadImg = (src: string, allowBlobFallback: boolean) => {
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled || !canvasRef.current) return;
+        imgRef.current = img;
+        try {
+          if (!rendererRef.current) {
+            rendererRef.current = new WebGLChekiRenderer(canvasRef.current);
+          }
+          rendererRef.current.setSourceImage(img);
+          setImageLoaded(true);
+        } catch (err) {
+          console.error('WebGL2 init failed:', err);
         }
-        rendererRef.current.setSourceImage(img);
-        setImageLoaded(true);
-      } catch (err) {
-        console.error('WebGL2 init failed:', err);
-      }
+      };
+      img.onerror = () => {
+        if (cancelled) return;
+        if (allowBlobFallback && item.sourceBlob) {
+          fallbackObjUrl = URL.createObjectURL(item.sourceBlob);
+          loadImg(fallbackObjUrl, false);
+        }
+      };
+      img.src = src;
     };
-    img.src = item.sourceUrl;
+
+    loadImg(item.sourceUrl, true);
 
     return () => {
       cancelled = true;
+      if (fallbackObjUrl) URL.revokeObjectURL(fallbackObjUrl);
     };
-  }, [item?.id, item?.sourceUrl]);
+  }, [item?.id, item?.sourceUrl, item?.sourceBlob]);
 
   useEffect(() => {
     return () => {
