@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { OshiProfile, chekiDb } from '../db/chekiDb';
+import { useT } from '../i18n/useI18n';
 import { OSHI_COLOR_PRESETS } from '../store/settingsStore';
 import { groupOshisByTeam } from './OshiQuickPicker';
 
@@ -39,22 +40,31 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
   onChange,
   onOshiCreated,
   allowWholeGroup = false,
-  label = '推（可選）',
-  ungroupedLabel = '個人 / 未分類',
-  addOshiLabel = '新增推',
-  otherGroupLabel = '其他團體（唔喺清單）',
-  otherGroupPlaceholder = '輸入團體名稱',
-  newOshiNamePlaceholder = '推嘅名字',
-  newOshiGroupPlaceholder = '團體（可選）',
-  saveLabel = '新增',
+  label,
+  ungroupedLabel,
+  addOshiLabel,
+  otherGroupLabel,
+  otherGroupPlaceholder,
+  newOshiNamePlaceholder,
+  newOshiGroupPlaceholder,
+  saveLabel,
 }) => {
+  const { pick } = useT();
+  const resolvedLabel = label ?? pick('推（可選）', '推し（任意）', 'Oshi (Optional)');
+  const resolvedUngrouped = ungroupedLabel ?? pick('個人 / 未分類', 'ソロ / 未分類', 'Solo / Ungrouped');
+  const resolvedAddOshi = addOshiLabel ?? pick('新增推', '推しを追加', 'Add Oshi');
+  const resolvedOtherGroup = otherGroupLabel ?? pick('其他團體（唔喺清單）', 'その他のグループ', 'Other Group');
+  const resolvedOtherPlaceholder = otherGroupPlaceholder ?? pick('輸入團體名稱', 'グループ名を入力', 'Enter group name');
+  const resolvedNewName = newOshiNamePlaceholder ?? pick('推嘅名字', '推しの名前', 'Oshi name');
+  const resolvedNewGroup = newOshiGroupPlaceholder ?? pick('團體（可選）', 'グループ（任意）', 'Group (optional)');
+  const resolvedSave = saveLabel ?? pick('新增', '追加', 'Add');
   const [addingInline, setAddingInline] = useState(false);
   const [newName, setNewName] = useState('');
   const [newGroup, setNewGroup] = useState('');
 
   const buckets = useMemo(
-    () => groupOshisByTeam(oshis, ungroupedLabel),
-    [oshis, ungroupedLabel],
+    () => groupOshisByTeam(oshis, resolvedUngrouped),
+    [oshis, resolvedUngrouped],
   );
 
   const handleQuickCreateOshi = async () => {
@@ -82,7 +92,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <label className="block text-xs font-black text-[var(--pink-deep)]">{label}</label>
+        <label className="block text-xs font-black text-[var(--pink-deep)]">{resolvedLabel}</label>
         {value.mode !== 'none' && (
           <button
             type="button"
@@ -91,7 +101,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
             }
             className="text-[11px] font-bold text-[var(--muted)] underline"
           >
-            清除選擇
+            {pick('清除選擇', '選択解除', 'Clear')}
           </button>
         )}
       </div>
@@ -135,7 +145,9 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
                         : 'border-[var(--line)] bg-white text-[var(--pink-deep)]'
                     }`}
                   >
-                    {isGroupSelected ? `✓ 整團（${bucket.groupLabel}）` : `選整團`}
+                    {isGroupSelected
+                      ? pick(`✓ 整團（${bucket.groupLabel}）`, `✓ グループ全体（${bucket.groupLabel}）`, `✓ All (${bucket.groupLabel})`)
+                      : pick('選整團', 'グループ全体', 'Whole Group')}
                   </button>
                 )}
               </div>
@@ -188,7 +200,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
             className="chip pink min-h-[30px] gap-1 px-2.5 py-0.5 text-[11px]"
           >
             <Plus className="h-3 w-3" />
-            <span>{addOshiLabel}</span>
+            <span>{resolvedAddOshi}</span>
           </button>
 
           <button
@@ -209,7 +221,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
               value.mode === 'other_group' ? 'on' : ''
             }`}
           >
-            {otherGroupLabel}
+            {resolvedOtherGroup}
           </button>
         </div>
 
@@ -218,7 +230,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
           <div className="space-y-2 rounded-xl border-2 border-[var(--pink)] bg-white p-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-black text-[var(--pink-deep)]">
-                {addOshiLabel}
+                {resolvedAddOshi}
               </span>
               <button
                 type="button"
@@ -233,14 +245,14 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder={newOshiNamePlaceholder}
+                placeholder={resolvedNewName}
                 className="input py-1.5 text-xs"
               />
               <input
                 type="text"
                 value={newGroup}
                 onChange={(e) => setNewGroup(e.target.value)}
-                placeholder={newOshiGroupPlaceholder}
+                placeholder={resolvedNewGroup}
                 className="input py-1.5 text-xs"
               />
             </div>
@@ -250,7 +262,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
               onClick={() => void handleQuickCreateOshi()}
               className="btn sm py-1.5 text-xs disabled:opacity-50"
             >
-              {saveLabel}
+              {resolvedSave}
             </button>
           </div>
         )}
@@ -268,7 +280,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
                 groupName: e.target.value,
               })
             }
-            placeholder={otherGroupPlaceholder}
+            placeholder={resolvedOtherPlaceholder}
             className="input bg-white"
           />
         )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { useT } from '../i18n/useI18n';
 
 interface ImageLightboxProps {
   src: string;
@@ -28,6 +29,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
   initialShowingAlt = false,
   onClose,
 }) => {
+  const { pick } = useT();
   const [showingAlt, setShowingAlt] = useState(initialShowingAlt && Boolean(altSrc));
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -149,7 +151,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/15 px-3.5 text-xs font-black text-white backdrop-blur active:scale-95"
         >
           <X className="h-4 w-4" />
-          <span>關閉</span>
+          <span>{pick('關閉', '閉じる', 'Close')}</span>
         </button>
 
         <div className="flex items-center gap-1.5">
@@ -214,12 +216,12 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
           {scale > 1.05 ? (
             <>
               <RotateCcw className="h-4 w-4" />
-              <span>還原 1×</span>
+              <span>{pick('還原 1×', '1× に戻す', 'Reset 1×')}</span>
             </>
           ) : (
             <>
               <ZoomIn className="h-4 w-4" />
-              <span>放大 2.5×</span>
+              <span>{pick('放大 2.5×', '2.5× 拡大', 'Zoom 2.5×')}</span>
             </>
           )}
         </button>

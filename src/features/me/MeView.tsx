@@ -51,7 +51,7 @@ function daysSince(dateStr?: string): number | null {
 }
 
 export const MeView: React.FC = () => {
-  const { t, locale } = useT();
+  const { t, locale, pick } = useT();
   const setLocale = useI18nStore((s) => s.setLocale);
 
   const mascotMode = useSettingsStore((s) => s.mascotMode);
@@ -457,18 +457,25 @@ export const MeView: React.FC = () => {
                 <HardDrive className="h-5 w-5 text-[var(--mint)]" />
                 <b className="text-[15px] font-black text-[var(--ink)]">{t.backupTitle}</b>
               </div>
-              <span className="pill mint">本機儲存</span>
+              <span className="pill mint">{pick('本機儲存', '端末保存', 'Local Storage')}</span>
             </div>
 
             {storageInfo && (
               <div className="space-y-1.5 text-xs font-semibold text-[var(--muted)]">
                 <p className="round text-[16px] font-black text-[var(--ink)]">
-                  呢部裝置用咗約 {(storageInfo.userDataBytes / (1024 * 1024)).toFixed(1)} MB（包括相片同資料）
+                  {pick(
+                    `呢部裝置用咗約 ${(storageInfo.userDataBytes / (1024 * 1024)).toFixed(1)} MB（包括相片同資料）`,
+                    `この端末で約 ${(storageInfo.userDataBytes / (1024 * 1024)).toFixed(1)} MB 使用中（写真・データ）`,
+                    `Using ~${(storageInfo.userDataBytes / (1024 * 1024)).toFixed(1)} MB on this device (photos & data)`,
+                  )}
                 </p>
                 {storageInfo.cacheBytes >= 512 * 1024 && (
                   <p className="text-[11px] font-semibold text-[var(--muted)]">
-                    另含離線 App 同掃描引擎快取約{' '}
-                    {(storageInfo.cacheBytes / (1024 * 1024)).toFixed(1)} MB（唔計入你的收藏資料）
+                    {pick(
+                      `另含離線 App 同掃描引擎快取約 ${(storageInfo.cacheBytes / (1024 * 1024)).toFixed(1)} MB（唔計入你的收藏資料）`,
+                      `別途オフライン用キャッシュ約 ${(storageInfo.cacheBytes / (1024 * 1024)).toFixed(1)} MB（コレクション外）`,
+                      `Plus ~${(storageInfo.cacheBytes / (1024 * 1024)).toFixed(1)} MB offline app & scan cache`,
+                    )}
                   </p>
                 )}
                 <div className="flex items-center gap-1.5">
@@ -525,7 +532,7 @@ export const MeView: React.FC = () => {
                 className="chip min-h-[36px] justify-center text-xs disabled:opacity-40"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>匯出 CSV</span>
+                <span>{pick('匯出 CSV', 'CSV 書き出し', 'Export CSV')}</span>
               </button>
               <button
                 type="button"
@@ -534,7 +541,7 @@ export const MeView: React.FC = () => {
                 className="chip min-h-[36px] justify-center text-xs disabled:opacity-40"
               >
                 <FileJson className="h-3.5 w-3.5" />
-                <span>匯出 JSON</span>
+                <span>{pick('匯出 JSON', 'JSON 書き出し', 'Export JSON')}</span>
               </button>
             </div>
 
@@ -544,7 +551,13 @@ export const MeView: React.FC = () => {
               className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--lilac)] bg-[var(--lilac-soft)] px-3 text-xs font-black text-[#6f4ea8] transition active:scale-[0.99]"
             >
               <Link2 className="h-4 w-4" />
-              <span>匯出到 Chekiroku / AI 連結導入</span>
+              <span>
+                {pick(
+                  '匯出到 Chekiroku / AI 連結導入',
+                  'Chekiroku 連携・AIリンク取込',
+                  'Chekiroku Export / AI Link Import',
+                )}
+              </span>
             </button>
 
             <button
@@ -566,8 +579,8 @@ export const MeView: React.FC = () => {
               <Smartphone className="h-4 w-4" />
               <span>
                 {pwa.isStandalone
-                  ? '已安裝為主畫面 App ✓'
-                  : '加到主畫面（安裝 App）'}
+                  ? pick('已安裝為 App ✓', 'アプリとしてインストール済み ✓', 'Installed as App ✓')
+                  : pick('加到主畫面（安裝 App）', 'ホーム画面に追加（アプリ化）', 'Add to Home Screen')}
               </span>
             </button>
 

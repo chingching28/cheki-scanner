@@ -36,7 +36,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
   onClose,
   onCreated,
 }) => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
 
   const [quantity, setQuantity] = useState(1);
@@ -104,10 +104,14 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
         <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
           <div>
             <h2 className="round text-[18px] font-black text-[var(--ink)]">
-              先記數
+              {pick('先記數', '先カウント', 'Quick Count')}
             </h2>
             <p className="text-[11px] font-semibold text-[var(--muted)]">
-              之後補相 · 只需填數量，10 秒記低現場張數 ♡
+              {pick(
+                '之後補相 · 只需填數量，10 秒記低現場張數 ♡',
+                '後で写真追加・枚数だけで10秒記録 ♡',
+                'Add photos later · just enter count in 10s ♡',
+              )}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="關閉" className="iconbtn">
@@ -122,7 +126,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
           {/* Quantity Stepper (ONLY required field, 1-999) */}
           <div className="rounded-2xl border-2 border-[var(--pink)] bg-[var(--pink-soft)] p-3.5">
             <label className="mb-2 block text-center text-xs font-black text-[var(--pink-deep)]">
-              數量（必填 · 1–999）
+              {pick('數量（必填 · 1–999）', '枚数（必須・1–999）', 'Quantity (Required · 1–999)')}
             </label>
             <div className="flex items-center justify-center gap-3">
               <button
@@ -179,7 +183,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
           <div className="space-y-3">
             <div className="min-w-0">
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-                活動 / 收藏日期
+                {pick('活動 / 收藏日期', 'イベント・記録日', 'Event / Collection Date')}
               </label>
               <input
                 type="date"
@@ -190,7 +194,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
             </div>
             <div className="min-w-0">
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
-                活動（可選）
+                {pick('活動（可選）', 'イベント（任意）', 'Event (Optional)')}
               </label>
               <select
                 value={eventId}
@@ -203,7 +207,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
                 }}
                 className="input"
               >
-                <option value="">唔揀活動</option>
+                <option value="">{pick('唔揀活動', 'イベント未選択', 'No event')}</option>
                 {events.slice(0, 30).map((ev) => (
                   <option key={ev.id} value={ev.id}>
                     {ev.date} {ev.title}
@@ -287,7 +291,13 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
 
           <button type="submit" disabled={saving} className="btn">
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>建立 {quantity} 張待補相</span>
+            <span>
+              {pick(
+                `建立 ${quantity} 張待補相`,
+                `写真待ち ${quantity} 枚を作成`,
+                `Create ${quantity} Pending`,
+              )}
+            </span>
           </button>
         </form>
       </div>

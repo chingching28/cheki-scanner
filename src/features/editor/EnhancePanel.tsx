@@ -55,7 +55,7 @@ const SLIDERS: SliderConfig[] = [
 ];
 
 export const EnhancePanel: React.FC = () => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
@@ -275,7 +275,11 @@ export const EnhancePanel: React.FC = () => {
   const activeConfig = SLIDERS.find((s) => s.key === activeSlider) ?? SLIDERS[0];
   const currentValue = item.enhance[activeConfig.key] ?? 0;
   const getSliderLabel = (s: SliderConfig) =>
-    s.labelKey ? t[s.labelKey] : (s.fallbackLabel ?? s.key);
+    s.labelKey
+      ? t[s.labelKey]
+      : s.key === 'dehaze'
+        ? pick('去反光', '反射除去', 'Anti-Glare')
+        : (s.fallbackLabel ?? s.key);
 
   const applyEnhancePatch = (patch: Partial<EnhanceParams>) => {
     if (aiBlob) clearAiResult();
@@ -289,7 +293,7 @@ export const EnhancePanel: React.FC = () => {
         {editingGalleryTarget ? (
           <button type="button" onClick={handleCancelGalleryEdit} className="back">
             <ChevronLeft className="h-4 w-4" />
-            <span>取消</span>
+            <span>{pick('取消', 'キャンセル', 'Cancel')}</span>
           </button>
         ) : (
           <button type="button" onClick={() => setScreen('corners')} className="back">
@@ -299,7 +303,9 @@ export const EnhancePanel: React.FC = () => {
         )}
 
         <span className="round text-[16px] font-black text-[var(--ink)]">
-          {editingGalleryTarget ? '重新調色 / 裁切' : t.titleEnhance}
+          {editingGalleryTarget
+            ? pick('重新調色 / 裁切', '再補正・トリミング', 'Re-edit Photo')
+            : t.titleEnhance}
         </span>
 
         <div className="flex items-center gap-1.5">
@@ -312,7 +318,7 @@ export const EnhancePanel: React.FC = () => {
               }}
               className="chip pink min-h-[36px] px-2.5 py-1 text-xs"
             >
-              <span>調整四角</span>
+              <span>{t.btnAdjustCorners}</span>
             </button>
           )}
           <button
@@ -413,12 +419,12 @@ export const EnhancePanel: React.FC = () => {
               ) : aiBlob ? (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>已高清 ✓</span>
+                  <span>{pick('已高清 ✓', '高画質済 ✓', 'HD ✓')}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>AI 高清 2×</span>
+                  <span>{pick('AI 高清 2×', 'AI 高画質 2×', 'AI HD 2×')}</span>
                 </>
               )}
             </button>
@@ -661,9 +667,9 @@ export const EnhancePanel: React.FC = () => {
               )}
               <span>
                 {editingGalleryTarget
-                  ? '儲存相片修改'
+                  ? pick('儲存相片修改', '変更を保存', 'Save Photo')
                   : fillPendingId
-                    ? '完成並補相 ♡'
+                    ? pick('完成並補相 ♡', '写真を追加して完了 ♡', 'Fill Pending ♡')
                     : t.btnDoneAddToQueue}
               </span>
             </button>

@@ -32,7 +32,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
   onClose,
   onUpdated,
 }) => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const setFillPendingId = useScanStore((s) => s.setFillPendingId);
   const setScreen = useScanStore((s) => s.setScreen);
@@ -235,7 +235,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
             <>
               <button type="button" onClick={handleScanFill} className="btn">
                 <Camera className="h-4 w-4" />
-                <span>掃描補相</span>
+                <span>{pick('掃描補相', 'スキャンして写真追加', 'Scan Photo')}</span>
               </button>
 
               <button
@@ -249,7 +249,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                 ) : (
                   <ImagePlus className="h-4 w-4" />
                 )}
-                <span>加入相片補相</span>
+                <span>{pick('加入相片補相', 'アルバムから写真追加', 'Pick Photo from Library')}</span>
               </button>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -262,7 +262,11 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                   className="btn ghost sm"
                 >
                   <Edit3 className="h-4 w-4" />
-                  <span>{batchRows.length > 1 ? '編輯 / 整批改' : '編輯'}</span>
+                  <span>
+                    {batchRows.length > 1
+                      ? pick('編輯 / 整批改', '編集・一括変更', 'Edit / Batch')
+                      : pick('編輯', '編集', 'Edit')}
+                  </span>
                 </button>
 
                 {record.countBatchId && (
@@ -272,7 +276,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                     className="btn ghost sm"
                   >
                     <Hash className="h-4 w-4" />
-                    <span>修正數量</span>
+                    <span>{pick('修正數量', '枚数を変更', 'Adjust Count')}</span>
                   </button>
                 )}
               </div>
@@ -284,7 +288,7 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                   className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border-2 border-dashed border-[#f2a6b6] text-xs font-black text-[#d6456b]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>刪除此張</span>
+                  <span>{pick('刪除此張', '1枚削除', 'Delete 1')}</span>
                 </button>
 
                 {pendingInBatch.length > 1 && (
@@ -294,7 +298,13 @@ export const PendingCardSheet: React.FC<PendingCardSheetProps> = ({
                     className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border-2 border-[#f2a6b6] bg-[#fff0f4] text-xs font-black text-[#d6456b]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>整批刪除 ({pendingInBatch.length})</span>
+                    <span>
+                      {pick(
+                        `整批刪除 (${pendingInBatch.length})`,
+                        `一括削除 (${pendingInBatch.length})`,
+                        `Delete Batch (${pendingInBatch.length})`,
+                      )}
+                    </span>
                   </button>
                 )}
               </div>

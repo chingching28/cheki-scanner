@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChekiListItem } from '../../db/chekiRepository';
+import { useT } from '../../i18n/useI18n';
 import { saveOrShareImages } from '../export/exportImage';
 import { isPendingPhoto } from './collectionMetrics';
 import {
@@ -102,6 +103,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
   records,
   onClose,
 }) => {
+  const { pick } = useT();
   const completeRecords = useMemo(
     () => records.filter((r) => !isPendingPhoto(r) && Boolean(r.thumbBlob)),
     [records],
@@ -315,17 +317,19 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
         {step === 'arrange' ? (
           <button type="button" onClick={() => setStep('pick')} className="back">
             <ChevronLeft className="h-4 w-4" />
-            <span>重揀相片</span>
+            <span>{pick('重揀相片', '写真を選び直す', 'Re-select')}</span>
           </button>
         ) : (
           <button type="button" onClick={onClose} className="back">
             <X className="h-4 w-4" />
-            <span>關閉</span>
+            <span>{pick('關閉', '閉じる', 'Close')}</span>
           </button>
         )}
 
         <span className="round text-[16px] font-black text-[var(--ink)]">
-          {step === 'pick' ? 'IG Story · 選擇相片' : 'IG Story 拼圖排版'}
+          {step === 'pick'
+            ? pick('IG Story · 選擇相片', 'IGストーリー・写真選択', 'IG Story · Select Photos')
+            : pick('IG Story 拼圖排版', 'IGストーリー配置', 'IG Story Layout')}
         </span>
 
         {step === 'arrange' ? (
@@ -423,7 +427,13 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                 className="btn disabled:opacity-40"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>下一步：排版（已揀 {selectedIds.length} 張）</span>
+                <span>
+                  {pick(
+                    `下一步：排版（已揀 ${selectedIds.length} 張）`,
+                    `次へ：配置する（${selectedIds.length} 枚選択中）`,
+                    `Next: Arrange (${selectedIds.length} selected)`,
+                  )}
+                </span>
               </button>
             </div>
           </div>
@@ -626,7 +636,13 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                     ) : (
                       <Grid className="h-3 w-3" />
                     )}
-                    <span>{opt.label}</span>
+                    <span>
+                      {opt.id === 'auto'
+                        ? pick('自動', '自動', 'Auto')
+                        : opt.id === 'free'
+                          ? pick('自由拉動', '自由配置', 'Freeform')
+                          : pick(opt.label, `${opt.id}分割`, `${opt.id} Grid`)}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -665,7 +681,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                     onChange={(e) => setShowWatermark(e.target.checked)}
                     className="h-4 w-4 accent-[var(--pink-deep)]"
                   />
-                  <span>推藏水印</span>
+                  <span>{pick('推藏水印', 'ロゴ表示', 'Watermark')}</span>
                 </label>
               </div>
 
@@ -700,7 +716,9 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                   <Share2 className="h-4 w-4" />
                 )}
                 <span>
-                  {exporting ? '正在生成高清 IG Story...' : '匯出 IG Story (1080×1920)'}
+                  {exporting
+                    ? pick('正在生成高清 IG Story...', '高画質画像を生成中...', 'Rendering IG Story...')
+                    : pick('匯出 IG Story (1080×1920)', 'IGストーリー用に書き出す (1080×1920)', 'Export IG Story (1080×1920)')}
                 </span>
                 <Download className="h-3.5 w-3.5 opacity-80" />
               </button>

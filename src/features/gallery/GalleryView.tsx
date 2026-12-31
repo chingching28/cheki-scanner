@@ -36,6 +36,7 @@ interface ThumbCardProps {
 }
 
 const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect, statusLabel }) => {
+  const { pick } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const pending = isPendingPhoto(item);
 
@@ -55,16 +56,16 @@ const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect, statusLabel }) =>
         className="flex flex-col text-left active:scale-[0.98] transition"
       >
         <div className="relative flex aspect-[54/86] w-full flex-col items-center justify-center rounded-[18px] border-2 border-dashed border-[var(--pink)] bg-white p-2 text-center shadow-sm">
-          <span className="pill butter text-[10px]">待補相</span>
+          <span className="pill butter text-[10px]">{pick('待補相', '写真待ち', 'Pending')}</span>
           <b className="mt-2 line-clamp-2 text-[12.5px] font-black text-[var(--ink)]">
-            {item.memberName || item.groupName || '拍立得'}
+            {item.memberName || item.groupName || pick('拍立得', 'チェキ', 'Cheki')}
           </b>
           <span className="mt-1 text-[10px] font-bold text-[var(--muted)]">
             {item.eventDate}
           </span>
           <span className="mt-2 inline-flex items-center gap-0.5 text-[10px] font-black text-[var(--pink-deep)]">
             <Camera className="h-3 w-3" />
-            <span>點此補相</span>
+            <span>{pick('點此補相', '写真を追加', 'Add photo')}</span>
           </span>
         </div>
         <div className="mt-1.5 px-0.5">
@@ -124,7 +125,7 @@ const ThumbCard: React.FC<ThumbCardProps> = ({ item, onSelect, statusLabel }) =>
 };
 
 export const GalleryView: React.FC = () => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const setScreen = useScanStore((s) => s.setScreen);
   const setCalendarJumpMonth = useScanStore((s) => s.setCalendarJumpMonth);
 
@@ -321,7 +322,11 @@ export const GalleryView: React.FC = () => {
 
   const headerSubtitle =
     counts.pending > 0
-      ? `共 ${counts.total} 件 · ${counts.pending} 張待補相`
+      ? pick(
+          `共 ${counts.total} 件 · ${counts.pending} 張待補相`,
+          `計 ${counts.total} 枚 · 写真待ち ${counts.pending} 枚`,
+          `${counts.total} total · ${counts.pending} pending`,
+        )
       : t.albumSub(counts.total);
 
   return (
@@ -352,7 +357,7 @@ export const GalleryView: React.FC = () => {
                   className="chip pink on min-h-[44px] gap-1 px-3.5 py-1 text-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>先記數</span>
+                  <span>{pick('先記數', '先カウント', 'Quick Count')}</span>
                 </button>
               </div>
             )}
@@ -379,7 +384,13 @@ export const GalleryView: React.FC = () => {
                 className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs font-black text-[var(--pink-deep)]"
               >
                 <Smartphone className="h-4 w-4 shrink-0" />
-                <span className="truncate">加到手機主畫面，離線當 App 用 ♡</span>
+                <span className="truncate">
+                  {pick(
+                    '加到手機主畫面，離線當 App 用 ♡',
+                    'ホーム画面に追加してオフラインアプリとして使う ♡',
+                    'Add to Home Screen for offline App mode ♡',
+                  )}
+                </span>
               </button>
               <button
                 type="button"
@@ -422,19 +433,21 @@ export const GalleryView: React.FC = () => {
                   className="chip min-h-[42px] shrink-0 gap-1 px-3 text-xs"
                 >
                   <CalendarIcon className="h-3.5 w-3.5 text-[var(--pink-deep)]" />
-                  <span>喺月曆睇</span>
+                  <span>{pick('喺月曆睇', 'カレンダー', 'Calendar')}</span>
                 </button>
               </div>
 
-              {/* 3-Way Segmented Bar: 已有相 | 按推分類 | 待補相 (P0-1: no duplicate '全部' with conflicting counts!) */}
-              <div className="seg" role="group" aria-label="收藏檢視切換">
+              {/* 3-Way Segmented Bar: 已有相 | 按推分類 | 待補相 */}
+              <div className="seg" role="group" aria-label={pick('收藏檢視切換', '表示切替', 'Collection View')}>
                 <button
                   type="button"
                   onClick={() => setViewTab('all')}
                   className={viewTab === 'all' ? 'on' : ''}
                 >
                   <Grid className="h-3.5 w-3.5" />
-                  <span>已有相 ({counts.complete})</span>
+                  <span>
+                    {pick('已有相', '写真あり', 'Photos')} ({counts.complete})
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -442,14 +455,18 @@ export const GalleryView: React.FC = () => {
                   className={viewTab === 'by_person' ? 'on' : ''}
                 >
                   <Users className="h-3.5 w-3.5" />
-                  <span>按推 ({counts.total})</span>
+                  <span>
+                    {pick('按推', '推し別', 'By Oshi')} ({counts.total})
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewTab('pending')}
                   className={viewTab === 'pending' ? 'on' : ''}
                 >
-                  <span>待補相 ({counts.pending})</span>
+                  <span>
+                    {pick('待補相', '写真待ち', 'Pending')} ({counts.pending})
+                  </span>
                 </button>
               </div>
 
@@ -461,7 +478,7 @@ export const GalleryView: React.FC = () => {
                 </div>
                 <div className="stat butter">
                   <b>{counts.pending}</b>
-                  <span>待補相</span>
+                  <span>{pick('待補相', '写真待ち', 'Pending')}</span>
                 </div>
                 <div className="stat mint">
                   <b>{counts.fav}</b>
@@ -544,7 +561,7 @@ export const GalleryView: React.FC = () => {
                     </span>
                     {m.pending > 0 && (
                       <span className="ml-1 shrink-0 rounded-full bg-[var(--butter)] px-1.5 py-0.5 text-[9.5px] font-black text-[var(--ink)]">
-                        +{m.pending} 待補
+                        +{m.pending} {pick('待補', '待ち', 'pending')}
                       </span>
                     )}
                   </button>
@@ -581,7 +598,7 @@ export const GalleryView: React.FC = () => {
                   className="btn ghost sm"
                 >
                   <Hash className="h-4 w-4" />
-                  <span>先記數，之後補相</span>
+                  <span>{pick('先記數，之後補相', '先に枚数カウント（後で写真）', 'Quick Count (add photos later)')}</span>
                 </button>
               </div>
             </div>
@@ -714,14 +731,20 @@ export const GalleryView: React.FC = () => {
       {/* 6-second Undo Toast after deleting pending records */}
       {undoDeleted && (
         <div className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-center justify-between rounded-2xl bg-[#33262b] px-4 py-3 text-xs font-black text-white shadow-xl">
-          <span>已刪除 {undoDeleted.length} 張待補相</span>
+          <span>
+            {pick(
+              `已刪除 ${undoDeleted.length} 張待補相`,
+              `写真待ち ${undoDeleted.length} 枚を削除しました`,
+              `Deleted ${undoDeleted.length} pending item(s)`,
+            )}
+          </span>
           <button
             type="button"
             onClick={() => void handleUndoRestore()}
             className="inline-flex items-center gap-1 rounded-full bg-[var(--pink)] px-3 py-1 text-xs font-black text-white"
           >
             <Undo2 className="h-3.5 w-3.5" />
-            <span>還原</span>
+            <span>{pick('還原', '元に戻す', 'Undo')}</span>
           </button>
         </div>
       )}

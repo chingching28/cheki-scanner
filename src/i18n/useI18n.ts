@@ -39,8 +39,16 @@ export const useI18nStore = create<I18nState>((set, get) => ({
   },
 }));
 
-export function useT(): { t: TranslationDict; locale: Locale; cycleLocale: () => void } {
+export type PickFn = (zh: string, ja: string, en: string) => string;
+
+export function useT(): {
+  t: TranslationDict;
+  locale: Locale;
+  cycleLocale: () => void;
+  pick: PickFn;
+} {
   const locale = useI18nStore((s) => s.locale);
   const cycleLocale = useI18nStore((s) => s.cycleLocale);
-  return { t: TRANSLATIONS[locale], locale, cycleLocale };
+  const pick: PickFn = (zh, ja, en) => (locale === 'ja' ? ja : locale === 'en' ? en : zh);
+  return { t: TRANSLATIONS[locale], locale, cycleLocale, pick };
 }

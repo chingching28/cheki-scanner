@@ -139,7 +139,7 @@ const EMPTY_OSHI_SEL: OshiSelectionValue = {
 };
 
 export const EventsWalletView: React.FC = () => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const hideAmounts = useSettingsStore((s) => s.hideAmounts);
   const setHideAmounts = useSettingsStore((s) => s.setHideAmounts);
   const monthlyBudget = useSettingsStore((s) => s.monthlyBudget);
@@ -704,11 +704,20 @@ export const EventsWalletView: React.FC = () => {
               </span>
               <span className="pill sky inline-flex items-center gap-1">
                 <Images className="h-3 w-3" />
-                拍立得 {linkedTotal} 張
-                {linkedStats.pending > 0 ? `（待補相 ${linkedStats.pending}）` : ''}
+                {pick(
+                  `拍立得 ${linkedTotal} 張${linkedStats.pending > 0 ? `（待補相 ${linkedStats.pending}）` : ''}`,
+                  `チェキ ${linkedTotal} 枚${linkedStats.pending > 0 ? `（写真待ち ${linkedStats.pending}）` : ''}`,
+                  `${linkedTotal} Chekis${linkedStats.pending > 0 ? ` (${linkedStats.pending} pending)` : ''}`,
+                )}
               </span>
               {sameDayUnlinked > 0 && (
-                <span className="pill butter">同日 {sameDayUnlinked} 張未連結</span>
+                <span className="pill butter">
+                  {pick(
+                    `同日 ${sameDayUnlinked} 張未連結`,
+                    `同日 ${sameDayUnlinked} 枚未連携`,
+                    `${sameDayUnlinked} unlinked today`,
+                  )}
+                </span>
               )}
               {cost > 0 && <span className="pill butter">{formatMoney(cost)}</span>}
             </div>
@@ -764,7 +773,7 @@ export const EventsWalletView: React.FC = () => {
           <div className="p-head">
             <div>
               <h1>{t.eventsTitle}</h1>
-              <p>活動月曆、記帳同特典券錢包</p>
+              <p>{pick('活動月曆、記帳同特典券錢包', 'カレンダー・出費管理・特典券ウォレット', 'Calendar, Spending & Ticket Wallet')}</p>
             </div>
             <div className="flex items-center gap-1.5">
               {subTab === 'events' && (
@@ -780,7 +789,7 @@ export const EventsWalletView: React.FC = () => {
                   className="chip pink on min-h-[44px] gap-1 px-3 text-xs"
                 >
                   <Hash className="h-3.5 w-3.5" />
-                  <span>先記數</span>
+                  <span>{pick('先記數', '先カウント', 'Quick Count')}</span>
                 </button>
               )}
               {showHeaderAddBtn && (
@@ -955,11 +964,11 @@ export const EventsWalletView: React.FC = () => {
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-[var(--sky-deep)]" />
-                    已有相
+                    {pick('已有相', '写真あり', 'Photos')}
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-[#e5a00d]" />
-                    待補相
+                    {pick('待補相', '写真待ち', 'Pending')}
                   </span>
                 </div>
               </div>
@@ -1402,7 +1411,9 @@ export const EventsWalletView: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-black text-[var(--muted)]">剩餘</span>
+                        <span className="text-[11px] font-black text-[var(--muted)]">
+                          {pick('剩餘', '残り', 'Left')}
+                        </span>
                         <span className="round text-[32px] font-black leading-none text-[var(--ink)]">
                           {tk.balance}
                         </span>
@@ -1646,7 +1657,7 @@ export const EventsWalletView: React.FC = () => {
                 className="input"
               />
               <button type="submit" className="btn sm">
-                新增活動
+                {pick('新增活動', 'イベントを追加', 'Add Event')}
               </button>
             </form>
           </div>
@@ -1796,7 +1807,7 @@ export const EventsWalletView: React.FC = () => {
               />
 
               <button type="submit" className="btn sm">
-                新增記帳
+                {pick('新增記帳', '出費を追加', 'Add Expense')}
               </button>
             </form>
           </div>
@@ -1934,7 +1945,7 @@ export const EventsWalletView: React.FC = () => {
                 className="input"
               />
               <button type="submit" className="btn sm">
-                新增特典券
+                {pick('新增特典券', '特典券を追加', 'Add Ticket')}
               </button>
             </form>
           </div>
@@ -1954,7 +1965,7 @@ export const EventsWalletView: React.FC = () => {
             }}
             className="rounded-full bg-[var(--pink)] px-3 py-1 text-white active:scale-95"
           >
-            復原
+            {pick('復原', '元に戻す', 'Undo')}
           </button>
         </div>
       )}

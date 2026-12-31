@@ -42,7 +42,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   onClose,
   onUpdated,
 }) => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const hideAmounts = useSettingsStore((s) => s.hideAmounts);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const addItem = useScanStore((s) => s.addItem);
@@ -293,7 +293,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                 />
                 <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10.5px] font-black text-white backdrop-blur-sm">
                   <ZoomIn className="h-3 w-3" />
-                  放大
+                  {pick('放大', '拡大', 'Zoom')}
                 </span>
               </button>
             ) : frontUrl ? (
@@ -310,7 +310,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                 />
                 <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10.5px] font-black text-white backdrop-blur-sm">
                   <ZoomIn className="h-3 w-3" />
-                  放大
+                  {pick('放大', '拡大', 'Zoom')}
                 </span>
               </button>
             ) : (
@@ -345,7 +345,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
               className="chip pink on min-h-[42px] shrink-0 gap-1.5 px-3.5 text-xs disabled:opacity-40"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>調色 / 裁切</span>
+              <span>{pick('調色 / 裁切', '補正・トリミング', 'Edit Photo')}</span>
             </button>
           </div>
 
@@ -553,7 +553,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                         : `${currencySymbol} ${effectiveDisplayPrice.toLocaleString()}`}
                       {isUsingDefaultPrice && (
                         <span className="ml-1 text-[11px] font-bold text-[var(--muted)]">
-                          （預設價）
+                          {pick('（預設價）', '（デフォルト）', '(default)')}
                         </span>
                       )}
                     </b>

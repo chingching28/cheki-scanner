@@ -62,7 +62,7 @@ function colorForKey(key: string): string {
 }
 
 export const StatsView: React.FC = () => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const setScreen = useScanStore((s) => s.setScreen);
   const hideAmounts = useSettingsStore((s) => s.hideAmounts);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
@@ -290,9 +290,13 @@ export const StatsView: React.FC = () => {
     period === 'all'
       ? t.periodAll
       : period === 'year'
-        ? `${selectedYear}年`
+        ? pick(`${selectedYear}年`, `${selectedYear}年`, `${selectedYear}`)
         : period === 'month'
-          ? `${selectedYear}年${selectedMonth}月`
+          ? pick(
+              `${selectedYear}年${selectedMonth}月`,
+              `${selectedYear}年${selectedMonth}月`,
+              `${selectedYear}/${String(selectedMonth).padStart(2, '0')}`,
+            )
           : `${customStart || '…'} ~ ${customEnd || '…'}`;
 
   const handleGenerateShareCard = async () => {
@@ -393,14 +397,19 @@ export const StatsView: React.FC = () => {
                   ✦ {t.memoriesHeroLabel} · {periodLabel}
                 </span>
                 <h2 className="round mt-1.5 text-[20px] font-black leading-snug">
-                  總收藏 {summary.totalChekis}
-                  {summary.pendingChekis > 0 ? `（待補相 ${summary.pendingChekis}）` : ''} · 參加咗{' '}
-                  {summary.uniqueEvents} 場活動 ♡
+                  {pick(
+                    `總收藏 ${summary.totalChekis}${summary.pendingChekis > 0 ? `（待補相 ${summary.pendingChekis}）` : ''} · 參加咗 ${summary.uniqueEvents} 場活動 ♡`,
+                    `合計 ${summary.totalChekis} 枚${summary.pendingChekis > 0 ? `（写真待ち ${summary.pendingChekis}）` : ''} · イベント ${summary.uniqueEvents} 回 ♡`,
+                    `${summary.totalChekis} Collected${summary.pendingChekis > 0 ? ` (${summary.pendingChekis} pending)` : ''} · ${summary.uniqueEvents} Events ♡`,
+                  )}
                 </h2>
                 {summary.pendingChekis > 0 && (
                   <p className="mt-1 text-xs font-bold text-white/90">
-                    已有相 {summary.completeChekis} 張 · 待補相 {summary.pendingChekis}{' '}
-                    張（補齊相片後會自動加入相片回憶 ♡）
+                    {pick(
+                      `已有相 ${summary.completeChekis} 張 · 待補相 ${summary.pendingChekis} 張（補齊相片後會自動加入相片回憶 ♡）`,
+                      `写真あり ${summary.completeChekis} 枚 · 写真待ち ${summary.pendingChekis} 枚（写真追加で自動反映 ♡）`,
+                      `${summary.completeChekis} with photos · ${summary.pendingChekis} pending (auto-added once filled ♡)`,
+                    )}
                   </p>
                 )}
                 <div className="mt-4 grid grid-cols-3 gap-2">
@@ -408,19 +417,25 @@ export const StatsView: React.FC = () => {
                     <b className="round block text-[19px] font-black">{summary.totalChekis}</b>
                     <span className="text-[10.5px] font-black">
                       {summary.pendingChekis > 0
-                        ? `總收藏 (待補 ${summary.pendingChekis})`
-                        : '總收藏'}
+                        ? pick(
+                            `總收藏 (待補 ${summary.pendingChekis})`,
+                            `合計 (待ち ${summary.pendingChekis})`,
+                            `Total (${summary.pendingChekis} pend.)`,
+                          )
+                        : pick('總收藏', '合計', 'Total')}
                     </span>
                   </div>
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">{summary.uniqueEvents}</b>
-                    <span className="text-[10.5px] font-black">見面 / 活動</span>
+                    <span className="text-[10.5px] font-black">
+                      {pick('見面 / 活動', '現場・イベント', 'Events')}
+                    </span>
                   </div>
                   <div className="rounded-2xl border-2 border-dashed border-white/65 bg-white/20 px-2 py-2 text-center">
                     <b className="round block text-[19px] font-black">
                       {oshis.length || summary.uniqueMembers}
                     </b>
-                    <span className="text-[10.5px] font-black">推</span>
+                    <span className="text-[10.5px] font-black">{pick('推', '推し', 'Oshis')}</span>
                   </div>
                 </div>
               </div>
@@ -430,10 +445,10 @@ export const StatsView: React.FC = () => {
                 <div className="seg" role="group" aria-label="Period">
                   {(
                     [
-                      ['all', '全部'],
-                      ['year', '年'],
-                      ['month', '月'],
-                      ['custom', '自訂'],
+                      ['all', pick('全部', 'すべて', 'All')],
+                      ['year', pick('年', '年', 'Year')],
+                      ['month', pick('月', '月', 'Month')],
+                      ['custom', pick('自訂', 'カスタム', 'Custom')],
                     ] as Array<[StatsPeriod, string]>
                   ).map(([p, label]) => (
                     <button
@@ -508,7 +523,7 @@ export const StatsView: React.FC = () => {
                 <div className="stat flex min-w-0 flex-col items-center justify-center overflow-hidden px-2 text-center">
                   <b>{summary.activeDays}</b>
                   <span className="mt-0.5 inline-flex items-center justify-center gap-0.5 whitespace-nowrap">
-                    <Calendar className="h-3 w-3 shrink-0" /> 見面日數
+                    <Calendar className="h-3 w-3 shrink-0" /> {pick('見面日數', '現場日数', 'Event Days')}
                   </span>
                 </div>
                 <div className="stat butter flex min-w-0 flex-col items-center justify-center overflow-hidden px-2 text-center">
@@ -525,13 +540,13 @@ export const StatsView: React.FC = () => {
                       : `${currencySymbol}${periodExpenseTotal.toLocaleString()}`}
                   </b>
                   <span className="mt-0.5 inline-flex items-center justify-center gap-0.5 whitespace-nowrap">
-                    <Wallet className="h-3 w-3 shrink-0" /> 推活支出
+                    <Wallet className="h-3 w-3 shrink-0" /> {pick('推活支出', '推し活出費', 'Spending')}
                   </span>
                 </div>
                 <div className="stat mint flex min-w-0 flex-col items-center justify-center overflow-hidden px-2 text-center">
                   <b>{totalTicketBalance}</b>
                   <span className="mt-0.5 inline-flex items-center justify-center gap-0.5 whitespace-nowrap">
-                    <Ticket className="h-3 w-3 shrink-0" /> 剩餘券數
+                    <Ticket className="h-3 w-3 shrink-0" /> {pick('剩餘券數', '残り券', 'Tickets')}
                   </span>
                 </div>
               </div>
@@ -591,20 +606,20 @@ export const StatsView: React.FC = () => {
               <section className="card-white space-y-3.5">
                 {/* Header: Segmented Toggle (按推 | 按團體) + Share button */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="seg flex-1 max-w-[180px]">
+                  <div className="seg flex-1 max-w-[200px]">
                     <button
                       type="button"
                       onClick={() => setRankTab('member')}
                       className={rankTab === 'member' ? 'on' : ''}
                     >
-                      按推排行
+                      {pick('按推排行', '推し別', 'By Oshi')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setRankTab('group')}
                       className={rankTab === 'group' ? 'on' : ''}
                     >
-                      按團體
+                      {pick('按團體', 'グループ別', 'By Group')}
                     </button>
                   </div>
 
@@ -613,14 +628,14 @@ export const StatsView: React.FC = () => {
                     disabled={generating !== null || summary.totalChekis === 0}
                     onClick={() => void handleGenerateShareCard()}
                     className="chip pink on min-h-[34px] gap-1 px-3 py-1 text-[11px] disabled:opacity-40"
-                    title="匯出統計圖"
+                    title={pick('匯出統計圖', '統計画像を書き出す', 'Export stats card')}
                   >
                     {generating === 'card' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Share2 className="h-3.5 w-3.5" />
                     )}
-                    <span>分享排行</span>
+                    <span>{pick('分享排行', 'ランキング共有', 'Share Rank')}</span>
                   </button>
                 </div>
 
@@ -949,7 +964,13 @@ export const StatsView: React.FC = () => {
                         className="btn sm"
                       >
                         <Sparkles className="h-4 w-4" />
-                        <span>製作 IG Story 拼圖（3 / 9 / 12 格・自由拉動）</span>
+                        <span>
+                          {pick(
+                            '製作 IG Story 拼圖（3 / 9 / 12 格・自由拉動）',
+                            'IGストーリー用コラージュ作成（3・9・12分割 / 自由配置）',
+                            'Create IG Story Collage (3 / 9 / 12 Grid & Freeform)',
+                          )}
+                        </span>
                       </button>
 
                       <button
