@@ -87,17 +87,20 @@ export const EnhancePanel: React.FC = () => {
 
   const clearAiResult = () => {
     setAiBlob(null);
-    setAiPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
   };
 
+  // Single clean object-URL lifecycle derived strictly from aiBlob (zero double-revoke)
   useEffect(() => {
+    if (!aiBlob) {
+      setAiPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(aiBlob);
+    setAiPreviewUrl(url);
     return () => {
-      if (aiPreviewUrl) URL.revokeObjectURL(aiPreviewUrl);
+      URL.revokeObjectURL(url);
     };
-  }, [aiPreviewUrl]);
+  }, [aiBlob]);
 
   useEffect(() => {
     if (!item || !canvasRef.current) return;
@@ -137,7 +140,7 @@ export const EnhancePanel: React.FC = () => {
   useEffect(() => {
     if (!imageLoaded || !item || !rendererRef.current) return;
     rendererRef.current.render(item.quad, item.formatId, item.cropMode, item.enhance, 0.72);
-  }, [imageLoaded, item?.quad, item?.formatId, item?.cropMode, item?.enhance]);
+  }, [imageLoaded, aiPreviewUrl, item?.quad, item?.formatId, item?.cropMode, item?.enhance]);
 
   if (!item) return null;
 
@@ -184,10 +187,6 @@ export const EnhancePanel: React.FC = () => {
         setAiProgress(p);
       });
       setAiBlob(enhancedBlob);
-      setAiPreviewUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return URL.createObjectURL(enhancedBlob);
-      });
       setToast('✨ AI 高清增強已完成（2× 本機處理）');
       setTimeout(() => setToast(null), 2400);
     } catch {
@@ -277,21 +276,20 @@ export const EnhancePanel: React.FC = () => {
       {/* Live WebGL2 Preview (or 2x AI Enhanced Preview) */}
       <div className="relative flex flex-1 items-center justify-center overflow-hidden p-4">
         <div className="relative flex max-h-full max-w-full items-center justify-center rounded-[22px] border-4 border-white bg-white p-1.5 shadow-[0_12px_28px_rgba(70,48,58,0.16)]">
+          {/* Keep WebGL2 canvas mounted & visible (never display:none) so iOS Safari never clears its buffer */}
           <canvas
             ref={canvasRef}
-            className={`max-h-[40vh] max-w-full rounded-[14px] object-contain ${
-              aiPreviewUrl ? 'hidden' : 'block'
-            }`}
+            className="block max-h-[40vh] max-w-full rounded-[14px] object-contain"
           />
           {aiPreviewUrl && (
             <img
               src={aiPreviewUrl}
               alt="AI enhanced cheki"
-              className="block max-h-[40vh] max-w-full rounded-[14px] object-contain"
+              className="absolute inset-1.5 h-[calc(100%-0.75rem)] w-[calc(100%-0.75rem)] rounded-[14px] bg-white object-contain"
             />
           )}
           {aiPreviewUrl && (
-            <span className="absolute right-3 top-3 rounded-full bg-[var(--pink-deep)] px-2.5 py-0.5 text-[10.5px] font-black text-white shadow">
+            <span className="absolute right-3 top-3 z-10 rounded-full bg-[var(--pink-deep)] px-2.5 py-0.5 text-[10.5px] font-black text-white shadow">
               ✨ AI 2× 高清
             </span>
           )}
