@@ -1213,7 +1213,12 @@ export const EventsWalletView: React.FC = () => {
                       ? oshis.find((o) => o.name.trim() === tk.memberName?.trim())
                       : undefined;
                   const oshiDisplayName = tk.memberName?.trim() || matchedOshi?.name?.trim() || '';
-                  const primaryOwner = oshiDisplayName || tk.groupName;
+                  const isWholeGroup = !oshiDisplayName && Boolean(tk.groupName.trim());
+                  const primaryOwner = oshiDisplayName
+                    ? oshiDisplayName
+                    : isWholeGroup
+                      ? `${tk.groupName.trim()}（整團）`
+                      : '';
                   return (
                     <div key={tk.id} className="card-white space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
@@ -1222,7 +1227,7 @@ export const EventsWalletView: React.FC = () => {
                             <span className={`pill ${TICKET_TYPE_COLORS[tkTypeVal]}`}>
                               {t.walletTypes[tkTypeVal]}
                             </span>
-                            {oshiDisplayName && (
+                            {oshiDisplayName ? (
                               <span className="pill sky inline-flex items-center gap-1">
                                 {matchedOshi?.color && (
                                   <span
@@ -1233,7 +1238,9 @@ export const EventsWalletView: React.FC = () => {
                                 {oshiDisplayName}
                                 {tk.groupName ? `（${tk.groupName}）` : ''}
                               </span>
-                            )}
+                            ) : isWholeGroup ? (
+                              <span className="pill peach">整團 · {tk.groupName}</span>
+                            ) : null}
                             <span className={`pill ${tk.expiresAt ? 'butter' : 'mint'}`}>
                               {tk.expiresAt
                                 ? `${tk.expiresAt} ${t.walletExpires}`
@@ -1718,6 +1725,8 @@ export const EventsWalletView: React.FC = () => {
                 value={tkOshiSel}
                 onChange={setTkOshiSel}
                 onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
+                allowWholeGroup
+                label="推 / 整團（可選）"
                 ungroupedLabel={t.oshiUngrouped}
                 addOshiLabel={t.oshiAddBtn}
               />

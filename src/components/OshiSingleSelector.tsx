@@ -5,7 +5,7 @@ import { OSHI_COLOR_PRESETS } from '../store/settingsStore';
 import { groupOshisByTeam } from './OshiQuickPicker';
 
 export interface OshiSelectionValue {
-  mode: 'none' | 'oshi' | 'other_group';
+  mode: 'none' | 'oshi' | 'group' | 'other_group';
   oshiId?: string;
   memberName: string;
   groupName: string;
@@ -16,6 +16,8 @@ interface OshiSingleSelectorProps {
   value: OshiSelectionValue;
   onChange: (next: OshiSelectionValue) => void;
   onOshiCreated?: (created: OshiProfile) => void;
+  /** When true, each named team bucket also lets the user select the whole group (整團通用) */
+  allowWholeGroup?: boolean;
   label?: string;
   ungroupedLabel?: string;
   addOshiLabel?: string;
@@ -36,6 +38,7 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
   value,
   onChange,
   onOshiCreated,
+  allowWholeGroup = false,
   label = '推（可選）',
   ungroupedLabel = '個人 / 未分類',
   addOshiLabel = '新增推',
@@ -94,20 +97,23 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
       </div>
 
       <div className="space-y-2 rounded-2xl border-2 border-[var(--line)] bg-[var(--panel2)] p-2.5">
-        {buckets.map((bucket) => (
-          <div key={bucket.groupKey || '__ungrouped'} className="space-y-1">
-            <div className="text-[10.5px] font-black text-[var(--muted)]">
-              {bucket.groupLabel}
-            </div>
-            <div className="chips">
-              {bucket.members.map((oshi) => {
-                const active = value.mode === 'oshi' && value.oshiId === oshi.id;
-                return (
+        {buckets.map((bucket) => {
+          const isGroupSelected =
+            allowWholeGroup &&
+            Boolean(bucket.groupKey) &&
+            value.mode === 'group' &&
+            value.groupName === bucket.groupKey;
+          return (
+            <div key={bucket.groupKey || '__ungrouped'} className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-black text-[var(--muted)]">
+                  {bucket.groupLabel}
+                </span>
+                {allowWholeGroup && bucket.groupKey && (
                   <button
-                    key={oshi.id}
                     type="button"
                     onClick={() => {
-                      if (active) {
+                      if (isGroupSelected) {
                         onChange({
                           mode: 'none',
                           oshiId: undefined,
@@ -116,28 +122,63 @@ export const OshiSingleSelector: React.FC<OshiSingleSelectorProps> = ({
                         });
                       } else {
                         onChange({
-                          mode: 'oshi',
-                          oshiId: oshi.id,
-                          memberName: oshi.name,
-                          groupName: oshi.groupName,
+                          mode: 'group',
+                          oshiId: undefined,
+                          memberName: '',
+                          groupName: bucket.groupKey,
                         });
                       }
                     }}
-                    className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
-                      active ? 'on' : ''
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-black transition ${
+                      isGroupSelected
+                        ? 'border-[var(--pink-deep)] bg-[var(--pink-deep)] text-white'
+                        : 'border-[var(--line)] bg-white text-[var(--pink-deep)]'
                     }`}
                   >
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: oshi.color }}
-                    />
-                    <span>{oshi.name}</span>
+                    {isGroupSelected ? `✓ 整團（${bucket.groupLabel}）` : `選整團`}
                   </button>
-                );
-              })}
+                )}
+              </div>
+              <div className="chips">
+                {bucket.members.map((oshi) => {
+                  const active = value.mode === 'oshi' && value.oshiId === oshi.id;
+                  return (
+                    <button
+                      key={oshi.id}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          onChange({
+                            mode: 'none',
+                            oshiId: undefined,
+                            memberName: '',
+                            groupName: '',
+                          });
+                        } else {
+                          onChange({
+                            mode: 'oshi',
+                            oshiId: oshi.id,
+                            memberName: oshi.name,
+                            groupName: oshi.groupName,
+                          });
+                        }
+                      }}
+                      className={`chip min-h-[32px] gap-1.5 px-2.5 py-0.5 text-xs ${
+                        active ? 'on' : ''
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ background: oshi.color }}
+                      />
+                      <span>{oshi.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Bottom actions: + 新增推 | 其他團體（唔喺清單） */}
         <div className="flex flex-wrap gap-1.5 border-t border-dashed border-[var(--line)] pt-2">
