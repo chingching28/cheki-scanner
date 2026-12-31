@@ -157,11 +157,19 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
             </div>
           </div>
 
-          {/* Single-source Oshi selector */}
+          {/* Single-source Oshi selector (auto-fills Oshi default price if set) */}
           <OshiSingleSelector
             oshis={oshis}
             value={oshiSel}
-            onChange={setOshiSel}
+            onChange={(next) => {
+              setOshiSel(next);
+              if (next.mode === 'oshi' && next.oshiId) {
+                const matched = oshis.find((o) => o.id === next.oshiId);
+                if (matched?.defaultPrice !== undefined) {
+                  setPriceRaw(String(matched.defaultPrice));
+                }
+              }
+            }}
             onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
             ungroupedLabel={t.oshiUngrouped}
             addOshiLabel={t.oshiAddBtn}

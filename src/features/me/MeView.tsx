@@ -60,6 +60,7 @@ export const MeView: React.FC = () => {
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
   const pinCode = useSettingsStore((s) => s.pinCode);
   const setPinCode = useSettingsStore((s) => s.setPinCode);
+  const currencySymbol = useSettingsStore((s) => s.currencySymbol);
   const lastBackupAt = useSettingsStore((s) => s.lastBackupAt);
   const backupReminderDismissedAt = useSettingsStore((s) => s.backupReminderDismissedAt);
   const markBackupDone = useSettingsStore((s) => s.markBackupDone);
@@ -84,6 +85,7 @@ export const MeView: React.FC = () => {
   const [oshiName, setOshiName] = useState('');
   const [oshiGroup, setOshiGroup] = useState('');
   const [oshiColor, setOshiColor] = useState(OSHI_COLOR_PRESETS[0]);
+  const [oshiDefaultPrice, setOshiDefaultPrice] = useState('');
   const [oshiBirthday, setOshiBirthday] = useState('');
   const [oshiSince, setOshiSince] = useState('');
 
@@ -125,6 +127,7 @@ export const MeView: React.FC = () => {
     setOshiName('');
     setOshiGroup(presetGroup);
     setOshiColor(OSHI_COLOR_PRESETS[oshis.length % OSHI_COLOR_PRESETS.length]);
+    setOshiDefaultPrice('');
     setOshiBirthday('');
     setOshiSince('');
     setShowAddOshi(true);
@@ -135,6 +138,7 @@ export const MeView: React.FC = () => {
     setOshiName(oshi.name);
     setOshiGroup(oshi.groupName);
     setOshiColor(oshi.color);
+    setOshiDefaultPrice(oshi.defaultPrice !== undefined ? String(oshi.defaultPrice) : '');
     setOshiBirthday(oshi.birthday ?? '');
     setOshiSince(oshi.sinceDate ?? '');
     setShowAddOshi(true);
@@ -144,18 +148,24 @@ export const MeView: React.FC = () => {
     e.preventDefault();
     if (!oshiName.trim()) return;
     const existing = editingOshiId ? oshis.find((o) => o.id === editingOshiId) : undefined;
+    const parsedDefaultPrice =
+      oshiDefaultPrice.trim() !== '' && !Number.isNaN(parseFloat(oshiDefaultPrice))
+        ? Math.max(0, parseFloat(oshiDefaultPrice))
+        : undefined;
     await chekiDb.oshis.put({
       id: editingOshiId ?? `oshi_${Date.now()}`,
       createdAt: existing?.createdAt ?? Date.now(),
       name: oshiName.trim(),
       groupName: oshiGroup.trim(),
       color: oshiColor,
+      defaultPrice: parsedDefaultPrice,
       birthday: oshiBirthday || undefined,
       sinceDate: oshiSince || undefined,
     });
     setEditingOshiId(null);
     setOshiName('');
     setOshiGroup('');
+    setOshiDefaultPrice('');
     setOshiBirthday('');
     setOshiSince('');
     setShowAddOshi(false);
@@ -361,9 +371,17 @@ export const MeView: React.FC = () => {
                               {oshi.name.slice(0, 1)}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <b className="block truncate text-sm font-black text-[var(--ink)]">
-                                {oshi.name}
-                              </b>
+                              <div className="flex items-center gap-1.5">
+                                <b className="truncate text-sm font-black text-[var(--ink)]">
+                                  {oshi.name}
+                                </b>
+                                {oshi.defaultPrice !== undefined && (
+                                  <span className="pill butter shrink-0 text-[10px]">
+                                    預設 {currencySymbol}
+                                    {oshi.defaultPrice}
+                                  </span>
+                                )}
+                              </div>
                               {(days !== null || oshi.birthday) && (
                                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--muted)]">
                                   {days !== null && (
@@ -776,6 +794,21 @@ export const MeView: React.FC = () => {
                 placeholder={t.oshiNamePlaceholder}
                 className="input"
               />
+              <div>
+                <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">
+                  預設每張拍立得價錢（可選 · {currencySymbol}）
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  value={oshiDefaultPrice}
+                  onChange={(e) => setOshiDefaultPrice(e.target.value)}
+                  placeholder="例如：100（相片冇填價錢時自動套用）"
+                  className="input"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-[11px] font-black text-[var(--muted)]">

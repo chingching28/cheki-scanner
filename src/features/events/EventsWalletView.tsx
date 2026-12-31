@@ -300,22 +300,41 @@ export const EventsWalletView: React.FC = () => {
     return set;
   }, [expenses]);
 
+  const oshiDefaultPriceByName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of oshis) {
+      if (o.name.trim() && typeof o.defaultPrice === 'number' && o.defaultPrice >= 0) {
+        map.set(o.name.trim(), o.defaultPrice);
+      }
+    }
+    return map;
+  }, [oshis]);
+
   const monthPricedChekis = useMemo(
     () =>
       chekis
-        .filter((c) => {
+        .map((c) => {
+          const explicit = typeof c.price === 'number' ? c.price : undefined;
+          const fallback = c.memberName.trim()
+            ? oshiDefaultPriceByName.get(c.memberName.trim())
+            : undefined;
+          const resolvedPrice = explicit !== undefined ? explicit : fallback;
+          const usedDefault = explicit === undefined && fallback !== undefined;
+          return { record: c, resolvedPrice: resolvedPrice ?? 0, usedDefault };
+        })
+        .filter(({ record: c, resolvedPrice }) => {
           const d = c.eventDate || toLocalDateStr(new Date(c.createdAt));
           if (!d.startsWith(monthKey)) return false;
-          if (typeof c.price !== 'number' || c.price <= 0) return false;
+          if (resolvedPrice <= 0) return false;
           if (c.countBatchId && coveredBatchIds.has(c.countBatchId)) return false;
           return true;
         })
-        .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || '')),
-    [chekis, monthKey, coveredBatchIds],
+        .sort((a, b) => (b.record.eventDate || '').localeCompare(a.record.eventDate || '')),
+    [chekis, monthKey, coveredBatchIds, oshiDefaultPriceByName],
   );
 
   const monthChekiSpent = useMemo(
-    () => monthPricedChekis.reduce((sum, c) => sum + (c.price ?? 0), 0),
+    () => monthPricedChekis.reduce((sum, item) => sum + item.resolvedPrice, 0),
     [monthPricedChekis],
   );
   const monthSpentTotal = useMemo(
@@ -1077,7 +1096,7 @@ export const EventsWalletView: React.FC = () => {
                       <p className="field-label m-0">
                         {t.expenseAutoChekiSection(monthPricedChekis.length)}
                       </p>
-                      {monthPricedChekis.map((c) => (
+                      {monthPricedChekis.map(({ record: c, resolvedPrice, usedDefault }) => (
                         <div
                           key={`chk_ex_${c.id}`}
                           className="card flex items-start justify-between gap-2"
@@ -1085,6 +1104,7 @@ export const EventsWalletView: React.FC = () => {
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="pill mint">{t.expenseAutoBadge}</span>
+                              {usedDefault && <span className="pill butter">預設價</span>}
                               <span className="pill pink">{t.expenseCategories.cheki}</span>
                               {c.memberName && <span className="pill sky">{c.memberName}</span>}
                             </div>
@@ -1098,7 +1118,7 @@ export const EventsWalletView: React.FC = () => {
                             </p>
                           </div>
                           <b className="round shrink-0 text-[15px] font-black text-[var(--pink-deep)]">
-                            {formatMoney(c.price ?? 0)}
+                            {formatMoney(resolvedPrice)}
                           </b>
                         </div>
                       ))}
@@ -1470,7 +1490,15 @@ export const EventsWalletView: React.FC = () => {
               <OshiSingleSelector
                 oshis={oshis}
                 value={exOshiSel}
-                onChange={setExOshiSel}
+                onChange={(next) => {
+                  setExOshiSel(next);
+                  if (exCat === 'cheki' && next.mode === 'oshi' && next.oshiId) {
+                    const matched = oshis.find((o) => o.id === next.oshiId);
+                    if (matched?.defaultPrice !== undefined) {
+                      setExUnitPrice(String(matched.defaultPrice));
+                    }
+                  }
+                }}
                 onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
                 ungroupedLabel={t.oshiUngrouped}
                 addOshiLabel={t.oshiAddBtn}

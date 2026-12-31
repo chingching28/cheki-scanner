@@ -11,7 +11,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Mascot } from '../../components/Mascot';
-import { ChekiRecord, ChekiStatus, EventRecord, chekiDb } from '../../db/chekiDb';
+import {
+  ChekiRecord,
+  ChekiStatus,
+  EventRecord,
+  OshiProfile,
+  chekiDb,
+} from '../../db/chekiDb';
 import { chekiRepository } from '../../db/chekiRepository';
 import { computeWhiteBorderAWB } from '../../engine/autoWhiteBalance';
 import { getDefaultQuad } from '../../engine/homography';
@@ -53,6 +59,7 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const [eventName, setEventName] = useState(record.eventName);
   const [eventDate, setEventDate] = useState(record.eventDate);
   const [eventsList, setEventsList] = useState<EventRecord[]>([]);
+  const [oshisList, setOshisList] = useState<OshiProfile[]>([]);
   const [location, setLocation] = useState(record.location);
   const [storageLocation, setStorageLocation] = useState(record.storageLocation ?? '');
   const [priceRaw, setPriceRaw] = useState(
@@ -77,11 +84,13 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       }
     });
 
-    void chekiDb.events
-      .orderBy('date')
-      .reverse()
-      .toArray()
-      .then((evs) => setEventsList(evs));
+    void Promise.all([
+      chekiDb.events.orderBy('date').reverse().toArray(),
+      chekiDb.oshis.toArray(),
+    ]).then(([evs, os]) => {
+      setEventsList(evs);
+      setOshisList(os);
+    });
 
     return () => {
       if (fUrl) URL.revokeObjectURL(fUrl);
@@ -177,6 +186,14 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
 
   const statusLabel =
     status === 'want' ? t.statusWant : status === 'dup' ? t.statusDup : t.statusHave;
+  const matchedOshiDefaultPrice = oshisList.find(
+    (o) => o.name.trim() && o.name.trim() === memberName.trim(),
+  )?.defaultPrice;
+  const effectiveDisplayPrice =
+    priceRaw.trim() !== '' && !Number.isNaN(Number(priceRaw))
+      ? Number(priceRaw)
+      : matchedOshiDefaultPrice;
+  const isUsingDefaultPrice = priceRaw.trim() === '' && matchedOshiDefaultPrice !== undefined;
 
   return (
     <div className="app-bg fixed inset-0 z-50 flex flex-col">
@@ -442,13 +459,18 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
                     {location ? ` · ${location}` : ''}
                   </b>
                 </div>
-                {priceRaw.trim() !== '' && (
+                {effectiveDisplayPrice !== undefined && (
                   <div className="flex justify-between py-2.5">
                     <span className="font-bold text-[var(--muted)]">{t.fieldPrice}</span>
                     <b className="text-right font-black text-[var(--pink-deep)]">
                       {hideAmounts
                         ? `${currencySymbol} ****`
-                        : `${currencySymbol} ${Number(priceRaw).toLocaleString()}`}
+                        : `${currencySymbol} ${effectiveDisplayPrice.toLocaleString()}`}
+                      {isUsingDefaultPrice && (
+                        <span className="ml-1 text-[11px] font-bold text-[var(--muted)]">
+                          （預設價）
+                        </span>
+                      )}
                     </b>
                   </div>
                 )}

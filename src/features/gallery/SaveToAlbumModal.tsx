@@ -191,11 +191,19 @@ export const SaveToAlbumModal: React.FC<SaveToAlbumModalProps> = ({
             </div>
           )}
 
-          {/* Single-source Oshi / Group Selector */}
+          {/* Single-source Oshi / Group Selector (auto-fills default price if set on Oshi) */}
           <OshiSingleSelector
             oshis={oshis}
             value={oshiSel}
-            onChange={setOshiSel}
+            onChange={(next) => {
+              setOshiSel(next);
+              if (next.mode === 'oshi' && next.oshiId) {
+                const matched = oshis.find((o) => o.id === next.oshiId);
+                if (matched?.defaultPrice !== undefined) {
+                  setPriceRaw(String(matched.defaultPrice));
+                }
+              }
+            }}
             onOshiCreated={(created) => setOshis((prev) => [...prev, created])}
             ungroupedLabel={t.oshiUngrouped}
             addOshiLabel={t.oshiAddBtn}

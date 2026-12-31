@@ -109,6 +109,8 @@ export interface OshiProfile {
   name: string;
   groupName: string;
   color: string;
+  /** Default price per Cheki for this Oshi (used automatically if a Cheki has no explicit price) */
+  defaultPrice?: number;
   birthday?: string;
   sinceDate?: string;
   note?: string;

@@ -91,17 +91,29 @@ export const StatsView: React.FC = () => {
     const coveredBatches = new Set(
       expenses.map((ex) => ex.countBatchId).filter(Boolean),
     );
+    const defaultPriceByName = new Map<string, number>();
+    for (const o of oshis) {
+      if (o.name.trim() && typeof o.defaultPrice === 'number' && o.defaultPrice >= 0) {
+        defaultPriceByName.set(o.name.trim(), o.defaultPrice);
+      }
+    }
     const chekiOnly = records
       .filter(
         (c) =>
           matchesPeriod(c.eventDate, period) &&
-          typeof c.price === 'number' &&
-          c.price > 0 &&
           (!c.countBatchId || !coveredBatches.has(c.countBatchId)),
       )
-      .reduce((s, c) => s + (c.price ?? 0), 0);
+      .reduce((s, c) => {
+        const p =
+          typeof c.price === 'number'
+            ? c.price
+            : c.memberName.trim()
+              ? (defaultPriceByName.get(c.memberName.trim()) ?? 0)
+              : 0;
+        return s + (p > 0 ? p : 0);
+      }, 0);
     return manual + chekiOnly;
-  }, [expenses, records, period]);
+  }, [expenses, records, oshis, period]);
 
   const totalTicketBalance = useMemo(
     () => tickets.reduce((s, tk) => s + tk.balance, 0),
