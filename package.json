@@ -15,10 +15,10 @@
     "download-model": "mkdir -p public/models && curl -fL -o public/models/docaligner.onnx https://huggingface.co/kittypdf/DocAligner-ONNX/resolve/main/docaligner-lcnet100.onnx && curl -fL -o public/models/upscaler-span2x.onnx https://huggingface.co/notaneimu/onnx-image-models/resolve/main/2x-spanx2-ch48.onnx"
   },
   "dependencies": {
-    "@capacitor/core": "^9.2.1",
-    "@capacitor/haptics": "^9.0.0",
-    "@capacitor/splash-screen": "^9.0.3",
-    "@capacitor/status-bar": "^9.0.4",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/haptics": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.3",
+    "@capacitor/status-bar": "^8.0.6",
     "dexie": "^4.4.7",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
@@ -28,9 +28,9 @@
     "zustand": "^5.0.4"
   },
   "devDependencies": {
-    "@capacitor/android": "^9.2.1",
+    "@capacitor/android": "^8.7.2",
     "@capacitor/cli": "^8.7.2",
-    "@capacitor/ios": "^9.2.1",
+    "@capacitor/ios": "^8.7.2",
     "@tailwindcss/vite": "^4.1.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
