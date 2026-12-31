@@ -10,6 +10,7 @@ import {
   RotateCw,
   Search,
   Smartphone,
+  Sparkles,
   Undo2,
   Users,
   X,
@@ -22,6 +23,7 @@ import { ChekiListItem, chekiRepository } from '../../db/chekiRepository';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { IgStoryCollageModal } from '../stats/IgStoryCollageModal';
 import { computeCollectionCounts, isPendingPhoto } from '../stats/collectionMetrics';
 import { ChekiDetailModal } from './ChekiDetailModal';
 import { PendingCardSheet } from './PendingCardSheet';
@@ -142,6 +144,7 @@ export const GalleryView: React.FC = () => {
   const [selectedRecord, setSelectedRecord] = useState<ChekiListItem | null>(null);
   const [selectedPending, setSelectedPending] = useState<ChekiRecord | null>(null);
   const [showQuickCount, setShowQuickCount] = useState(false);
+  const [showStoryStudio, setShowStoryStudio] = useState(false);
 
   const pwa = usePwaInstall();
   const [showInstallGuide, setShowInstallGuide] = useState(false);
@@ -332,14 +335,26 @@ export const GalleryView: React.FC = () => {
               <p>{headerSubtitle}</p>
             </div>
             {records.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowQuickCount(true)}
-                className="chip pink on min-h-[44px] gap-1 px-3.5 py-1 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>先記數</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                {counts.complete > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStoryStudio(true)}
+                    className="chip min-h-[44px] gap-1 px-3 py-1 text-xs"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--pink-deep)]" />
+                    <span>IG Story</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCount(true)}
+                  className="chip pink on min-h-[44px] gap-1 px-3.5 py-1 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>先記數</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -718,6 +733,13 @@ export const GalleryView: React.FC = () => {
           isIos={pwa.isIos}
           isIosSafari={pwa.isIosSafari}
           onClose={() => setShowInstallGuide(false)}
+        />
+      )}
+
+      {showStoryStudio && (
+        <IgStoryCollageModal
+          records={records}
+          onClose={() => setShowStoryStudio(false)}
         />
       )}
 

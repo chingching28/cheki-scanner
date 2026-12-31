@@ -33,6 +33,7 @@ import { useScanStore } from '../../store/scanQueueStore';
 import { OSHI_COLOR_PRESETS, useSettingsStore } from '../../store/settingsStore';
 import { saveOrShareImages } from '../export/exportImage';
 import { QuickCountModal } from '../gallery/QuickCountModal';
+import { IgStoryCollageModal } from './IgStoryCollageModal';
 import { isPendingPhoto } from './collectionMetrics';
 import { generateChekiWallpaper, generateStatsShareCard } from './shareCardGenerator';
 import {
@@ -96,6 +97,7 @@ export const StatsView: React.FC = () => {
   const [selectedMember, setSelectedMember] = useState<MemberStat | null>(null);
   const [generating, setGenerating] = useState<'card' | 'wallpaper' | null>(null);
   const [showQuickCount, setShowQuickCount] = useState(false);
+  const [showStoryStudio, setShowStoryStudio] = useState(false);
 
   const periodFilter: StatsPeriodFilter = useMemo(
     () => ({
@@ -942,9 +944,19 @@ export const StatsView: React.FC = () => {
                     <div className="space-y-2.5">
                       <button
                         type="button"
+                        disabled={generating !== null || completePhotoRecords.length === 0}
+                        onClick={() => setShowStoryStudio(true)}
+                        className="btn sm"
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        <span>製作 IG Story 拼圖（3 / 9 / 12 格・自由拉動）</span>
+                      </button>
+
+                      <button
+                        type="button"
                         disabled={generating !== null || summary.totalChekis === 0}
                         onClick={handleGenerateShareCard}
-                        className="btn sm"
+                        className="btn ghost sm"
                       >
                         {generating === 'card' ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -983,6 +995,13 @@ export const StatsView: React.FC = () => {
       </div>
 
       <TabBar active="memories" />
+
+      {showStoryStudio && (
+        <IgStoryCollageModal
+          records={records}
+          onClose={() => setShowStoryStudio(false)}
+        />
+      )}
 
       {showQuickCount && (
         <QuickCountModal
