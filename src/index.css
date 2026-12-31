@@ -570,7 +570,12 @@ body.mascot-calm .bubble {
 
 /* ---------- Inputs ---------- */
 .input {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 44px;
   border-radius: 16px;
   background: var(--panel2);
   border: 2px solid var(--line);
@@ -578,6 +583,10 @@ body.mascot-calm .bubble {
   font-size: 14px;
   color: var(--ink);
   font-weight: 600;
+}
+input[type="date"].input {
+  -webkit-appearance: none;
+  appearance: none;
 }
 .input::placeholder {
   color: #b9a1aa;

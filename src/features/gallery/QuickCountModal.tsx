@@ -175,9 +175,9 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
             addOshiLabel={t.oshiAddBtn}
           />
 
-          {/* Date + Optional linked Event */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
+          {/* Date + Optional linked Event (stacked full-width so iOS date picker & long event titles never overlap) */}
+          <div className="space-y-3">
+            <div className="min-w-0">
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 活動 / 收藏日期
               </label>
@@ -188,7 +188,7 @@ export const QuickCountModal: React.FC<QuickCountModalProps> = ({
                 className="input"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block text-xs font-black text-[var(--pink-deep)]">
                 活動（可選）
               </label>
