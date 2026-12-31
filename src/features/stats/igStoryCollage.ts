@@ -1,6 +1,6 @@
 import { chekiRepository } from '../../db/chekiRepository';
 
-export type StoryLayoutMode = 'auto' | '3' | '4' | '6' | '9' | '12' | 'free';
+export type StoryLayoutMode = 'auto' | '3' | '4' | '6' | '9' | '12' | 'random' | 'free';
 
 export type StoryBgPresetId = 'pink' | 'cream' | 'mint' | 'sky' | 'lavender' | 'dark';
 
@@ -103,7 +103,7 @@ export const STORY_HEIGHT = 1920;
  */
 export function computeGridPositions(
   cards: StoryCardItem[],
-  mode: Exclude<StoryLayoutMode, 'free'>,
+  mode: Exclude<StoryLayoutMode, 'free' | 'random'>,
   hasTitle: boolean,
 ): StoryCardItem[] {
   const n = cards.length;
@@ -225,6 +225,84 @@ export function computeScrapbookPositions(cards: StoryCardItem[]): StoryCardItem
     ...c,
     rotation: tilts[i % tilts.length],
   }));
+}
+
+/**
+ * Generates an aesthetic randomized overlapping polaroid-scatter layout on the 9:16 canvas.
+ * Re-calling shuffles positions, tilts (-18..+18 deg), gentle scale jitter, and zIndex stacking!
+ */
+export function computeRandomOverlapPositions(
+  cards: StoryCardItem[],
+  hasTitle: boolean,
+): StoryCardItem[] {
+  const n = cards.length;
+  if (n === 0) return [];
+
+  const topY = hasTitle ? 0.21 : 0.14;
+  const bottomY = 0.85;
+  const leftX = 0.16;
+  const rightX = 0.84;
+
+  // Build jittered anchor slots so cards spread across the canvas AND intentionally overlap
+  const cols = n <= 2 ? 1 : n <= 6 ? 2 : 3;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  const anchors: Array<{ x: number; y: number }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const fx = cols === 1 ? 0.5 : leftX + ((rightX - leftX) * c) / (cols - 1);
+      const fy = rows === 1 ? (topY + bottomY) / 2 : topY + ((bottomY - topY) * r) / (rows - 1);
+      anchors.push({ x: fx, y: fy });
+    }
+  }
+
+  // Fisher-Yates shuffle anchors and z-order
+  for (let i = anchors.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [anchors[i], anchors[j]] = [anchors[j], anchors[i]];
+  }
+  const zOrder = cards.map((_, i) => i + 1);
+  for (let i = zOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [zOrder[i], zOrder[j]] = [zOrder[j], zOrder[i]];
+  }
+
+  // Slightly generous card widths so neighboring polaroids overlap naturally like a real desk scatter
+  const baseWidthFrac =
+    n === 1
+      ? 0.72
+      : n === 2
+        ? 0.58
+        : n <= 4
+          ? 0.48
+          : n <= 6
+            ? 0.42
+            : n <= 9
+              ? 0.36
+              : 0.31;
+
+  return cards.map((card, i) => {
+    const anchor = anchors[i % anchors.length];
+    const jitterX = (Math.random() - 0.5) * 0.16;
+    const jitterY = (Math.random() - 0.5) * 0.11;
+    const x = Math.max(0.14, Math.min(0.86, anchor.x + jitterX));
+    const y = Math.max(topY - 0.02, Math.min(bottomY + 0.02, anchor.y + jitterY));
+
+    const aspect = Math.max(0.45, Math.min(2.2, card.naturalWidth / Math.max(1, card.naturalHeight)));
+    // Keep landscape cards slightly wider so their visual area matches portrait polaroids
+    const orientBoost = aspect > 1.05 ? 1.18 : 1.0;
+    const scaleJitter = 0.92 + Math.random() * 0.18;
+    const widthFrac = Math.min(0.78, Math.max(0.22, baseWidthFrac * orientBoost * scaleJitter));
+    const rotation = Math.round((Math.random() * 34 - 17) * 10) / 10; // -17° .. +17°
+
+    return {
+      ...card,
+      x,
+      y,
+      widthFrac,
+      rotation,
+      zIndex: zOrder[i],
+    };
+  });
 }
 
 function loadImg(url: string): Promise<HTMLImageElement> {

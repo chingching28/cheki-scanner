@@ -12,11 +12,13 @@ import {
   RotateCcw,
   RotateCw,
   Share2,
+  Shuffle,
   Sparkles,
   X,
 } from 'lucide-react';
 import { ChekiListItem } from '../../db/chekiRepository';
 import { useT } from '../../i18n/useI18n';
+import { hapticLight } from '../../utils/nativeBridge';
 import { saveOrShareImages } from '../export/exportImage';
 import { isPendingPhoto } from './collectionMetrics';
 import {
@@ -27,6 +29,7 @@ import {
   StoryCardItem,
   StoryLayoutMode,
   computeGridPositions,
+  computeRandomOverlapPositions,
   computeScrapbookPositions,
   renderIgStoryBlob,
 } from './igStoryCollage';
@@ -38,6 +41,7 @@ interface IgStoryCollageModalProps {
 
 const LAYOUT_OPTIONS: Array<{ id: StoryLayoutMode; label: string }> = [
   { id: 'auto', label: '自動' },
+  { id: 'random', label: '隨機重疊' },
   { id: '3', label: '3 格' },
   { id: '4', label: '4 格' },
   { id: '6', label: '6 格' },
@@ -200,7 +204,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
       });
     }
 
-    const defaultMode: Exclude<StoryLayoutMode, 'free'> =
+    const defaultMode: Exclude<StoryLayoutMode, 'free' | 'random'> =
       loadedCards.length === 3
         ? '3'
         : loadedCards.length === 4
@@ -220,8 +224,11 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
   };
 
   const applyLayout = (nextMode: StoryLayoutMode) => {
+    void hapticLight();
     setLayoutMode(nextMode);
-    if (nextMode === 'free') {
+    if (nextMode === 'random') {
+      setCards((prev) => computeRandomOverlapPositions(prev, Boolean(title.trim())));
+    } else if (nextMode === 'free') {
       setCards((prev) => computeScrapbookPositions(prev));
     } else {
       setCards((prev) => computeGridPositions(prev, nextMode, Boolean(title.trim())));
@@ -631,7 +638,9 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                       layoutMode === opt.id ? 'pink on' : ''
                     }`}
                   >
-                    {opt.id === 'free' ? (
+                    {opt.id === 'random' ? (
+                      <Shuffle className="h-3 w-3" />
+                    ) : opt.id === 'free' ? (
                       <Hand className="h-3 w-3" />
                     ) : (
                       <Grid className="h-3 w-3" />
@@ -639,9 +648,11 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                     <span>
                       {opt.id === 'auto'
                         ? pick('自動', '自動', 'Auto')
-                        : opt.id === 'free'
-                          ? pick('自由拉動', '自由配置', 'Freeform')
-                          : pick(opt.label, `${opt.id}分割`, `${opt.id} Grid`)}
+                        : opt.id === 'random'
+                          ? pick('隨機重疊', 'ランダム重ね', 'Random Scatter')
+                          : opt.id === 'free'
+                            ? pick('自由拉動', '自由配置', 'Freeform')
+                            : pick(opt.label, `${opt.id}分割`, `${opt.id} Grid`)}
                     </span>
                   </button>
                 ))}
