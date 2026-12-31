@@ -127,10 +127,18 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
   const [showWatermark, setShowWatermark] = useState(true);
   const [cards, setCards] = useState<StoryCardItem[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [allScale, setAllScale] = useState(1);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const stagePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    dist: number;
+    targetCardId: string | null;
+    startWidthFrac: number;
+    startAllScale: number;
+  } | null>(null);
   const dragRef = useRef<{
     cardId: string;
     startX: number;
@@ -218,6 +226,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                 : 'auto';
 
     setLayoutMode(defaultMode);
+    setAllScale(1);
     setCards(computeGridPositions(loadedCards, defaultMode, Boolean(title.trim())));
     setActiveCardId(null);
     setStep('arrange');
@@ -226,12 +235,68 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
   const applyLayout = (nextMode: StoryLayoutMode) => {
     void hapticLight();
     setLayoutMode(nextMode);
+    setAllScale(1);
     if (nextMode === 'random') {
       setCards((prev) => computeRandomOverlapPositions(prev, Boolean(title.trim())));
     } else if (nextMode === 'free') {
       setCards((prev) => computeScrapbookPositions(prev));
     } else {
       setCards((prev) => computeGridPositions(prev, nextMode, Boolean(title.trim())));
+    }
+  };
+
+  /** Scales all cards simultaneously by updating allScale (0.5 .. 1.6) */
+  const applyAllScale = (nextScale: number) => {
+    const clamped = Math.max(0.5, Math.min(1.6, nextScale));
+    const ratio = clamped / Math.max(0.1, allScale);
+    setAllScale(clamped);
+    setCards((prev) =>
+      prev.map((c) => ({
+        ...c,
+        widthFrac: Math.max(0.14, Math.min(0.92, c.widthFrac * ratio)),
+      })),
+    );
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    stagePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (stagePointersRef.current.size === 2) {
+      dragRef.current = null;
+      const pts = Array.from(stagePointersRef.current.values());
+      const dist = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      const target = activeCardId ? cards.find((c) => c.id === activeCardId) : null;
+      pinchStartRef.current = {
+        dist,
+        targetCardId: target ? target.id : null,
+        startWidthFrac: target ? target.widthFrac : 0.35,
+        startAllScale: allScale,
+      };
+    }
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!stagePointersRef.current.has(e.pointerId)) return;
+    stagePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (stagePointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(stagePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const ratio = dist / pinchStartRef.current.dist;
+      const { targetCardId, startWidthFrac, startAllScale } = pinchStartRef.current;
+      if (targetCardId) {
+        const nextW = Math.max(0.14, Math.min(0.92, startWidthFrac * ratio));
+        setCards((prev) =>
+          prev.map((c) => (c.id === targetCardId ? { ...c, widthFrac: nextW } : c)),
+        );
+      } else {
+        applyAllScale(startAllScale * ratio);
+      }
+    }
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    stagePointersRef.current.delete(e.pointerId);
+    if (stagePointersRef.current.size < 2) {
+      pinchStartRef.current = null;
     }
   };
 
@@ -457,6 +522,10 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
           >
             <div
               ref={stageRef}
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleStagePointerMove}
+              onPointerUp={handleStagePointerUp}
+              onPointerCancel={handleStagePointerUp}
               className="relative aspect-[9/16] h-full max-h-[50vh] overflow-hidden rounded-[22px] border-4 border-white shadow-[0_14px_32px_rgba(70,48,58,0.2)] select-none touch-none"
               style={{
                 background: `linear-gradient(160deg, ${bgPreset.gradTop}, ${bgPreset.gradBottom})`,
@@ -627,7 +696,7 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                 </p>
               )}
 
-              {/* Layout Mode Chips: 自動 / 3格 / 4格 / 6格 / 9宮格 / 12格 / 自由拉動 */}
+              {/* Layout Mode Chips: 自動 / 隨機重疊 / 3格 / 4格 / 6格 / 9宮格 / 12格 / 自由拉動 */}
               <div className="chips scroll">
                 {LAYOUT_OPTIONS.map((opt) => (
                   <button
@@ -656,6 +725,42 @@ export const IgStoryCollageModal: React.FC<IgStoryCollageModalProps> = ({
                     </span>
                   </button>
                 ))}
+              </div>
+
+              {/* Simultaneous Scale All Photos Slider */}
+              <div className="flex items-center gap-2 rounded-2xl bg-[var(--panel2)] px-3 py-1.5">
+                <span className="shrink-0 text-[11px] font-black text-[var(--muted)]">
+                  {pick('全部縮放', '一括サイズ', 'Scale All')}
+                </span>
+                <button
+                  type="button"
+                  aria-label={pick('全部縮小', 'すべて縮小', 'Shrink all')}
+                  onClick={() => applyAllScale(allScale - 0.1)}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[var(--ink)] shadow-sm"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={1.6}
+                  step={0.05}
+                  value={allScale}
+                  onChange={(e) => applyAllScale(parseFloat(e.target.value))}
+                  aria-label={pick('全部縮放比例', '一括サイズ倍率', 'Scale all photos')}
+                  className="h-2 flex-1 accent-[var(--pink-deep)]"
+                />
+                <button
+                  type="button"
+                  aria-label={pick('全部放大', 'すべて拡大', 'Enlarge all')}
+                  onClick={() => applyAllScale(allScale + 0.1)}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[var(--ink)] shadow-sm"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+                <span className="w-9 text-right font-mono text-[11px] font-black text-[var(--pink-deep)]">
+                  {Math.round(allScale * 100)}%
+                </span>
               </div>
 
               {/* Background Swatches + Watermark Toggle */}

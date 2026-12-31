@@ -229,7 +229,8 @@ export function computeScrapbookPositions(cards: StoryCardItem[]): StoryCardItem
 
 /**
  * Generates an aesthetic randomized overlapping polaroid-scatter layout on the 9:16 canvas.
- * Re-calling shuffles positions, tilts (-18..+18 deg), gentle scale jitter, and zIndex stacking!
+ * Uses a golden-angle spiral from the center outward so the middle is always richly filled
+ * (no empty center hole!), while re-calling shuffles order, angles, tilts, and zIndex!
  */
 export function computeRandomOverlapPositions(
   cards: StoryCardItem[],
@@ -238,27 +239,18 @@ export function computeRandomOverlapPositions(
   const n = cards.length;
   if (n === 0) return [];
 
-  const topY = hasTitle ? 0.21 : 0.14;
-  const bottomY = 0.85;
-  const leftX = 0.16;
-  const rightX = 0.84;
+  const minY = hasTitle ? 0.22 : 0.14;
+  const maxY = 0.85;
+  const centerX = 0.5;
+  const centerY = (minY + maxY) / 2;
+  const maxRx = 0.31; // horizontal spread from center (0.19 .. 0.81)
+  const maxRy = (maxY - minY) * 0.46;
 
-  // Build jittered anchor slots so cards spread across the canvas AND intentionally overlap
-  const cols = n <= 2 ? 1 : n <= 6 ? 2 : 3;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  const anchors: Array<{ x: number; y: number }> = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const fx = cols === 1 ? 0.5 : leftX + ((rightX - leftX) * c) / (cols - 1);
-      const fy = rows === 1 ? (topY + bottomY) / 2 : topY + ((bottomY - topY) * r) / (rows - 1);
-      anchors.push({ x: fx, y: fy });
-    }
-  }
-
-  // Fisher-Yates shuffle anchors and z-order
-  for (let i = anchors.length - 1; i > 0; i--) {
+  // Shuffle which card gets which spiral slot & z-index
+  const slotIndices = cards.map((_, i) => i);
+  for (let i = slotIndices.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [anchors[i], anchors[j]] = [anchors[j], anchors[i]];
+    [slotIndices[i], slotIndices[j]] = [slotIndices[j], slotIndices[i]];
   }
   const zOrder = cards.map((_, i) => i + 1);
   for (let i = zOrder.length - 1; i > 0; i--) {
@@ -266,7 +258,10 @@ export function computeRandomOverlapPositions(
     [zOrder[i], zOrder[j]] = [zOrder[j], zOrder[i]];
   }
 
-  // Slightly generous card widths so neighboring polaroids overlap naturally like a real desk scatter
+  const baseAngle = Math.random() * Math.PI * 2;
+  const goldenAngle = 2.39996323; // ~137.5°
+
+  // Generous card widths so neighboring polaroids overlap naturally like a real desk scatter
   const baseWidthFrac =
     n === 1
       ? 0.72
@@ -275,20 +270,24 @@ export function computeRandomOverlapPositions(
         : n <= 4
           ? 0.48
           : n <= 6
-            ? 0.42
+            ? 0.43
             : n <= 9
-              ? 0.36
-              : 0.31;
+              ? 0.37
+              : 0.32;
 
   return cards.map((card, i) => {
-    const anchor = anchors[i % anchors.length];
-    const jitterX = (Math.random() - 0.5) * 0.16;
-    const jitterY = (Math.random() - 0.5) * 0.11;
-    const x = Math.max(0.14, Math.min(0.86, anchor.x + jitterX));
-    const y = Math.max(topY - 0.02, Math.min(bottomY + 0.02, anchor.y + jitterY));
+    const slot = slotIndices[i];
+    // Slot 0 sits right near the center; subsequent slots spiral smoothly outward
+    const normR = n === 1 ? 0 : Math.sqrt(slot / Math.max(1, n - 0.35));
+    const angle = baseAngle + slot * goldenAngle + (Math.random() - 0.5) * 0.35;
+
+    const jitterX = (Math.random() - 0.5) * 0.08;
+    const jitterY = (Math.random() - 0.5) * 0.06;
+
+    const x = Math.max(0.16, Math.min(0.84, centerX + Math.cos(angle) * maxRx * normR + jitterX));
+    const y = Math.max(minY, Math.min(maxY, centerY + Math.sin(angle) * maxRy * normR + jitterY));
 
     const aspect = Math.max(0.45, Math.min(2.2, card.naturalWidth / Math.max(1, card.naturalHeight)));
-    // Keep landscape cards slightly wider so their visual area matches portrait polaroids
     const orientBoost = aspect > 1.05 ? 1.18 : 1.0;
     const scaleJitter = 0.92 + Math.random() * 0.18;
     const widthFrac = Math.min(0.78, Math.max(0.22, baseWidthFrac * orientBoost * scaleJitter));
