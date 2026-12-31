@@ -1542,13 +1542,26 @@ export const EventsWalletView: React.FC = () => {
         </div>
       )}
 
-      {detailCheki && (
-        <ChekiDetailModal
-          record={detailCheki}
-          onClose={() => setDetailCheki(null)}
-          onUpdated={() => void refresh()}
-        />
-      )}
+      {detailCheki && (() => {
+        const navList = inspectedPhotos.filter((r) => !isPendingPhoto(r));
+        const idx = navList.findIndex((r) => r.id === detailCheki.id);
+        return (
+          <ChekiDetailModal
+            record={detailCheki}
+            onClose={() => setDetailCheki(null)}
+            onUpdated={() => void refresh()}
+            hasPrev={idx > 0}
+            hasNext={idx >= 0 && idx < navList.length - 1}
+            onPrev={navList.length > 1 ? () => idx > 0 && setDetailCheki(navList[idx - 1]) : undefined}
+            onNext={
+              navList.length > 1
+                ? () => idx >= 0 && idx < navList.length - 1 && setDetailCheki(navList[idx + 1])
+                : undefined
+            }
+            indexLabel={idx >= 0 && navList.length > 1 ? `${idx + 1} / ${navList.length}` : undefined}
+          />
+        );
+      })()}
 
       {pendingCheki && (
         <PendingCardSheet

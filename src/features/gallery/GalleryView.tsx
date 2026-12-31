@@ -787,13 +787,26 @@ export const GalleryView: React.FC = () => {
         />
       )}
 
-      {selectedRecord && (
-        <ChekiDetailModal
-          record={selectedRecord}
-          onClose={() => setSelectedRecord(null)}
-          onUpdated={() => void refresh()}
-        />
-      )}
+      {selectedRecord && (() => {
+        const navList = filteredRecords.filter((r) => !isPendingPhoto(r));
+        const idx = navList.findIndex((r) => r.id === selectedRecord.id);
+        return (
+          <ChekiDetailModal
+            record={selectedRecord}
+            onClose={() => setSelectedRecord(null)}
+            onUpdated={() => void refresh()}
+            hasPrev={idx > 0}
+            hasNext={idx >= 0 && idx < navList.length - 1}
+            onPrev={navList.length > 1 ? () => idx > 0 && setSelectedRecord(navList[idx - 1]) : undefined}
+            onNext={
+              navList.length > 1
+                ? () => idx >= 0 && idx < navList.length - 1 && setSelectedRecord(navList[idx + 1])
+                : undefined
+            }
+            indexLabel={idx >= 0 && navList.length > 1 ? `${idx + 1} / ${navList.length}` : undefined}
+          />
+        );
+      })()}
     </div>
   );
 };

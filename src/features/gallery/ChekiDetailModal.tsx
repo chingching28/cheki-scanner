@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
+  ChevronRight,
   Download,
   Edit3,
   Heart,
@@ -28,6 +29,7 @@ import { DEFAULT_ENHANCE_PARAMS, renderChekiToBlob } from '../../engine/webglRen
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { hapticLight } from '../../utils/nativeBridge';
 import { detectorClient } from '../../workers/detectorClient';
 import { saveOrShareImages } from '../export/exportImage';
 
@@ -35,12 +37,22 @@ interface ChekiDetailModalProps {
   record: ChekiRecord;
   onClose: () => void;
   onUpdated: () => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+  indexLabel?: string;
 }
 
 export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   record,
   onClose,
   onUpdated,
+  hasPrev = false,
+  hasNext = false,
+  onPrev,
+  onNext,
+  indexLabel,
 }) => {
   const { t, pick } = useT();
   const hideAmounts = useSettingsStore((s) => s.hideAmounts);
@@ -77,12 +89,52 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
   const [tagsRaw, setTagsRaw] = useState(record.tags.join(', '));
   const [memo, setMemo] = useState(record.memo);
 
+  // Reset metadata & view state cleanly when navigating Prev / Next to another Cheki
   useEffect(() => {
+    setShowBack(false);
+    setEditing(false);
+    setLightboxOpen(false);
+    setFrontUrl(null);
+    setBackUrl(null);
+    setFrontBlob(null);
+    setBackBlob(null);
+    setIsFavorite(record.isFavorite);
+    setStatus(record.status ?? 'have');
+    setMemberName(record.memberName);
+    setGroupName(record.groupName);
+    setEventId(record.eventId ?? '');
+    setEventName(record.eventName);
+    setEventDate(record.eventDate);
+    setLocation(record.location);
+    setStorageLocation(record.storageLocation ?? '');
+    setPriceRaw(record.price !== undefined ? String(record.price) : '');
+    setTagsRaw(record.tags.join(', '));
+    setMemo(record.memo);
+  }, [record.id]);
+
+  // Keyboard Left / Right arrow support when not editing or in lightbox
+  useEffect(() => {
+    if (editing || lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' && hasPrev && onPrev) {
+        void hapticLight();
+        onPrev();
+      } else if (e.key === 'ArrowRight' && hasNext && onNext) {
+        void hapticLight();
+        onNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editing, lightboxOpen, hasPrev, hasNext, onPrev, onNext]);
+
+  useEffect(() => {
+    let cancelled = false;
     let fUrl: string | null = null;
     let bUrl: string | null = null;
 
     void chekiRepository.getFullImages(record.id).then((res) => {
-      if (!res) return;
+      if (cancelled || !res) return;
       setFrontBlob(res.frontBlob);
       fUrl = URL.createObjectURL(res.frontBlob);
       setFrontUrl(fUrl);
@@ -97,11 +149,13 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       chekiDb.events.orderBy('date').reverse().toArray(),
       chekiDb.oshis.toArray(),
     ]).then(([evs, os]) => {
+      if (cancelled) return;
       setEventsList(evs);
       setOshisList(os);
     });
 
     return () => {
+      cancelled = true;
       if (fUrl) URL.revokeObjectURL(fUrl);
       if (bUrl) URL.revokeObjectURL(bUrl);
     };
@@ -255,6 +309,10 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
           <span>{t.detailBackBtn}</span>
         </button>
 
+        {indexLabel && (
+          <span className="pill text-[11px] font-black">{indexLabel}</span>
+        )}
+
         <button
           type="button"
           onClick={handleToggleFavorite}
@@ -272,8 +330,36 @@ export const ChekiDetailModal: React.FC<ChekiDetailModalProps> = ({
       {/* Scrollable Detail Content */}
       <div className="safe-bottom scroll-area flex-1 overflow-y-auto px-[18px] pb-8 pt-4">
         <div className="mx-auto max-w-md space-y-3.5">
-          {/* Large Framed Cheki (tap to open fullscreen zoom viewer) */}
+          {/* Large Framed Cheki (tap to open fullscreen zoom viewer; Left/Right arrows for Prev/Next) */}
           <div className="relative flex min-h-[300px] items-center justify-center rounded-[28px] border-4 border-white bg-[var(--panel2)] p-3 shadow-[0_12px_26px_rgba(70,48,58,0.14)]">
+            {onPrev && (
+              <button
+                type="button"
+                disabled={!hasPrev}
+                aria-label={pick('上一張', '前の写真', 'Previous photo')}
+                onClick={() => {
+                  void hapticLight();
+                  onPrev();
+                }}
+                className="absolute left-2 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-white/90 text-[var(--pink-deep)] shadow-md backdrop-blur-sm transition active:scale-90 disabled:pointer-events-none disabled:opacity-25"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            )}
+            {onNext && (
+              <button
+                type="button"
+                disabled={!hasNext}
+                aria-label={pick('下一張', '次の写真', 'Next photo')}
+                onClick={() => {
+                  void hapticLight();
+                  onNext();
+                }}
+                className="absolute right-2 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-white/90 text-[var(--pink-deep)] shadow-md backdrop-blur-sm transition active:scale-90 disabled:pointer-events-none disabled:opacity-25"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            )}
             {uploadingBack ? (
               <div className="flex flex-col items-center gap-2">
                 <Loader2 className="h-7 w-7 animate-spin text-[var(--pink-deep)]" />
