@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
+  Flashlight,
+  FlashlightOff,
   ImagePlus,
   Images,
   Loader2,
@@ -49,6 +51,8 @@ export const CameraView: React.FC = () => {
   const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2, 3]);
   const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
   const [digitalZoom, setDigitalZoom] = useState<number>(1);
+  const [torchOn, setTorchOn] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(true);
 
   const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
   const { t } = useT();
@@ -62,6 +66,21 @@ export const CameraView: React.FC = () => {
     const order: ImageQualityMode[] = ['standard', 'hd', 'ultra'];
     const next = order[(order.indexOf(imageQuality) + 1) % order.length];
     setImageQuality(next);
+  };
+
+  const handleToggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (!track) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+      setTorchOn(false);
+    }
   };
 
   const engineReady = useScanStore((s) => s.engineReady);
@@ -176,8 +195,10 @@ export const CameraView: React.FC = () => {
         streamRef.current = stream;
         const track = stream.getVideoTracks()[0];
         const caps = track?.getCapabilities?.() as
-          | (MediaTrackCapabilities & { zoom?: { min: number; max: number } })
+          | (MediaTrackCapabilities & { zoom?: { min: number; max: number }; torch?: boolean })
           | undefined;
+        setTorchOn(false);
+        setTorchSupported(caps?.torch !== false);
         if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
           setHwZoomRange({ min: caps.zoom.min, max: caps.zoom.max });
           const presets = [1, 1.5, 2];
@@ -314,20 +335,42 @@ export const CameraView: React.FC = () => {
             {statusLabel}
           </span>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoCapture}
-            onClick={() => setAutoCapture(!autoCapture)}
-            className={`flex min-h-[38px] items-center gap-1 rounded-full border px-3 text-xs font-black backdrop-blur-md active:scale-95 transition ${
-              autoCapture
-                ? 'border-[#ff9ec0] bg-[#df4378]/85 text-white'
-                : 'border-white/25 bg-black/45 text-white/80'
-            }`}
-          >
-            {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
-            <span>{t.camAutoTitle}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {isLive && torchSupported && (
+              <button
+                type="button"
+                aria-pressed={torchOn}
+                aria-label={torchOn ? '關閉閃光燈' : '開啟閃光燈'}
+                onClick={() => void handleToggleTorch()}
+                className={`flex h-[38px] w-[38px] items-center justify-center rounded-full border backdrop-blur-md active:scale-95 transition ${
+                  torchOn
+                    ? 'border-[#ffe68a] bg-[#e5a00d]/90 text-[#2b1f24] shadow'
+                    : 'border-white/25 bg-black/45 text-white/90'
+                }`}
+              >
+                {torchOn ? (
+                  <Flashlight className="h-4 w-4" />
+                ) : (
+                  <FlashlightOff className="h-4 w-4" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoCapture}
+              onClick={() => setAutoCapture(!autoCapture)}
+              className={`flex min-h-[38px] items-center gap-1 rounded-full border px-3 text-xs font-black backdrop-blur-md active:scale-95 transition ${
+                autoCapture
+                  ? 'border-[#ff9ec0] bg-[#df4378]/85 text-white'
+                  : 'border-white/25 bg-black/45 text-white/80'
+              }`}
+            >
+              {autoCapture ? <Zap className="h-3.5 w-3.5" /> : <ZapOff className="h-3.5 w-3.5" />}
+              <span>{t.camAutoTitle}</span>
+            </button>
+          </div>
         </div>
 
         {/* Live Video + 1:1 Aligned Quad Overlay */}
