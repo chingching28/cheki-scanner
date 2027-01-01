@@ -2,6 +2,43 @@ import { create } from 'zustand';
 
 export type MascotMode = 'normal' | 'less' | 'calm';
 export type ThemeId = 'pink' | 'sky' | 'mint' | 'lavender' | 'peach' | 'butter' | 'dark';
+export type ImageQualityMode = 'standard' | 'hd' | 'ultra';
+
+export interface ImageQualitySpec {
+  mimeType: 'image/jpeg' | 'image/png';
+  jpegQuality: number;
+  scaleFactor: number;
+  cameraWidth: number;
+  cameraHeight: number;
+}
+
+export function getImageQualitySpec(mode: ImageQualityMode): ImageQualitySpec {
+  if (mode === 'ultra') {
+    return {
+      mimeType: 'image/png',
+      jpegQuality: 1,
+      scaleFactor: 2.0,
+      cameraWidth: 3840,
+      cameraHeight: 2160,
+    };
+  }
+  if (mode === 'hd') {
+    return {
+      mimeType: 'image/jpeg',
+      jpegQuality: 0.96,
+      scaleFactor: 1.5,
+      cameraWidth: 3840,
+      cameraHeight: 2160,
+    };
+  }
+  return {
+    mimeType: 'image/jpeg',
+    jpegQuality: 0.9,
+    scaleFactor: 1.0,
+    cameraWidth: 1920,
+    cameraHeight: 1080,
+  };
+}
 
 export const THEME_OPTIONS: Array<{ id: ThemeId; swatch: string; metaColor: string }> = [
   { id: 'pink', swatch: '#ff7aa8', metaColor: '#ffffff' },
@@ -49,6 +86,8 @@ interface PersistedSettings {
   calendarYear: number;
   /** 0-11 JS month index */
   calendarMonth: number;
+  /** Scan & save image quality ('standard' | 'hd' | 'ultra') */
+  imageQuality: ImageQualityMode;
 }
 
 function load(): PersistedSettings {
@@ -67,6 +106,7 @@ function load(): PersistedSettings {
     backupReminderDismissedAt: 0,
     calendarYear: now.getFullYear(),
     calendarMonth: now.getMonth(),
+    imageQuality: 'hd',
   };
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -124,6 +164,7 @@ interface SettingsState extends PersistedSettings {
   markBackupDone: () => void;
   dismissBackupReminder: () => void;
   setCalendarMonth: (year: number, month: number) => void;
+  setImageQuality: (q: ImageQualityMode) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
@@ -142,6 +183,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       backupReminderDismissedAt,
       calendarYear,
       calendarMonth,
+      imageQuality,
     } = get();
     save({
       autoCapture,
@@ -157,6 +199,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       backupReminderDismissedAt,
       calendarYear,
       calendarMonth,
+      imageQuality,
     });
   };
   return {
@@ -205,6 +248,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setCalendarMonth: (calendarYear, calendarMonth) => {
       set({ calendarYear, calendarMonth });
+      persist();
+    },
+    setImageQuality: (imageQuality) => {
+      set({ imageQuality });
       persist();
     },
   };

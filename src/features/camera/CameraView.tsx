@@ -19,7 +19,11 @@ import {
 import { DEFAULT_ENHANCE_PARAMS } from '../../engine/webglRenderer';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
-import { useSettingsStore } from '../../store/settingsStore';
+import {
+  ImageQualityMode,
+  getImageQualitySpec,
+  useSettingsStore,
+} from '../../store/settingsStore';
 import { detectorClient } from '../../workers/detectorClient';
 import { BatchProgress, processBatchFiles } from '../import/batchImport';
 import { useFrameStabilizer } from './useFrameStabilizer';
@@ -51,6 +55,14 @@ export const CameraView: React.FC = () => {
 
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
+  const imageQuality = useSettingsStore((s) => s.imageQuality);
+  const setImageQuality = useSettingsStore((s) => s.setImageQuality);
+
+  const cycleQuality = () => {
+    const order: ImageQualityMode[] = ['standard', 'hd', 'ultra'];
+    const next = order[(order.indexOf(imageQuality) + 1) % order.length];
+    setImageQuality(next);
+  };
 
   const engineReady = useScanStore((s) => s.engineReady);
   const items = useScanStore((s) => s.items);
@@ -148,11 +160,12 @@ export const CameraView: React.FC = () => {
         return;
       }
       try {
+        const qSpec = getImageQualitySpec(imageQuality);
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            width: { ideal: qSpec.cameraWidth },
+            height: { ideal: qSpec.cameraHeight },
           },
           audio: false,
         });
@@ -193,7 +206,7 @@ export const CameraView: React.FC = () => {
         streamRef.current = null;
       }
     };
-  }, [retryTick]);
+  }, [retryTick, imageQuality]);
 
   // Measure viewfinder bounds so <video> and <svg> overlay share 1:1 pixel dimensions
   useEffect(() => {
@@ -442,26 +455,43 @@ export const CameraView: React.FC = () => {
               </div>
             )}
 
-            {/* Compact Zoom Pills */}
-            <div
-              className="flex items-center gap-1 rounded-full border border-white/20 bg-black/55 p-1 backdrop-blur-md"
-              role="group"
-              aria-label="Zoom"
-            >
-              {zoomPresets.map((zVal) => (
-                <button
-                  key={zVal}
-                  type="button"
-                  onClick={() => void handleSelectZoom(zVal)}
-                  className={`min-h-[32px] min-w-[40px] rounded-full px-2.5 text-xs font-black transition active:scale-95 ${
-                    zoom === zVal
-                      ? 'bg-[var(--pink)] text-white shadow'
-                      : 'text-white/80 hover:text-white'
-                  }`}
-                >
-                  {zVal}×
-                </button>
-              ))}
+            {/* Compact Zoom Pills + Live Scan Quality Pill */}
+            <div className="flex items-center gap-2">
+              <div
+                className="flex items-center gap-1 rounded-full border border-white/20 bg-black/55 p-1 backdrop-blur-md"
+                role="group"
+                aria-label="縮放倍數"
+              >
+                {zoomPresets.map((zVal) => (
+                  <button
+                    key={zVal}
+                    type="button"
+                    onClick={() => void handleSelectZoom(zVal)}
+                    className={`min-h-[32px] min-w-[40px] rounded-full px-2.5 text-xs font-black transition active:scale-95 ${
+                      zoom === zVal
+                        ? 'bg-[var(--pink)] text-white shadow'
+                        : 'text-white/80 hover:text-white'
+                    }`}
+                  >
+                    {zVal}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={cycleQuality}
+                aria-label="切換掃描畫質"
+                className={`min-h-[40px] rounded-full border px-3 text-xs font-black backdrop-blur-md transition active:scale-95 ${
+                  imageQuality === 'ultra'
+                    ? 'border-[#ffe68a] bg-[#8a5f06]/85 text-[#fff6cc]'
+                    : imageQuality === 'hd'
+                      ? 'border-[#7df0cd] bg-[#1d7a63]/85 text-[#eafff7]'
+                      : 'border-white/25 bg-black/55 text-white/85'
+                }`}
+              >
+                {imageQuality === 'ultra' ? '超清' : imageQuality === 'hd' ? 'HD' : '標準'}
+              </button>
             </div>
           </div>
         )}

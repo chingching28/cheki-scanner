@@ -22,6 +22,7 @@ import {
 import { TranslationDict } from '../../i18n/translations';
 import { useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
+import { ImageQualityMode, useSettingsStore } from '../../store/settingsStore';
 import { UpscaleProgressInfo, upscalerClient } from '../../workers/upscalerClient';
 import { saveOrShareImages } from '../export/exportImage';
 
@@ -56,6 +57,8 @@ const SLIDERS: SliderConfig[] = [
 
 export const EnhancePanel: React.FC = () => {
   const { t, pick } = useT();
+  const imageQuality = useSettingsStore((s) => s.imageQuality);
+  const setImageQuality = useSettingsStore((s) => s.setImageQuality);
   const items = useScanStore((s) => s.items);
   const activeItemId = useScanStore((s) => s.activeItemId);
   const setScreen = useScanStore((s) => s.setScreen);
@@ -640,6 +643,35 @@ export const EnhancePanel: React.FC = () => {
             <span className="w-10 text-right font-mono text-xs font-black text-[var(--pink-deep)]">
               {Math.round(currentValue * 100)}
             </span>
+          </div>
+
+          {/* Save & Export Quality Selector (Standard / HD / Ultra PNG) */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-1.5">
+            <span className="shrink-0 text-[11px] font-black text-[var(--muted)]">
+              {pick('儲存畫質', '保存画質', 'Quality')}
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['standard', pick('標準', '標準', 'Standard')],
+                  ['hd', pick('高清 HD', '高画質 HD', 'HD')],
+                  ['ultra', pick('超清 PNG', '最高 PNG', 'Ultra PNG')],
+                ] as Array<[ImageQualityMode, string]>
+              ).map(([qMode, label]) => (
+                <button
+                  key={qMode}
+                  type="button"
+                  onClick={() => setImageQuality(qMode)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-black transition ${
+                    imageQuality === qMode
+                      ? 'bg-[var(--pink-deep)] text-white shadow-sm'
+                      : 'bg-[var(--panel2)] text-[var(--muted)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Actions (symmetrical 50/50 left & right buttons) */}

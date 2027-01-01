@@ -34,6 +34,7 @@ import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
 import { useI18nStore, useT } from '../../i18n/useI18n';
 import { useScanStore } from '../../store/scanQueueStore';
 import {
+  ImageQualityMode,
   MascotMode,
   OSHI_COLOR_PRESETS,
   THEME_OPTIONS,
@@ -60,6 +61,8 @@ export const MeView: React.FC = () => {
   const setTheme = useSettingsStore((s) => s.setTheme);
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
+  const imageQuality = useSettingsStore((s) => s.imageQuality);
+  const setImageQuality = useSettingsStore((s) => s.setImageQuality);
   const pinCode = useSettingsStore((s) => s.pinCode);
   const setPinCode = useSettingsStore((s) => s.setPinCode);
   const currencySymbol = useSettingsStore((s) => s.currencySymbol);
@@ -774,6 +777,38 @@ export const MeView: React.FC = () => {
                 <ChevronRight className="h-4 w-4" />
               </span>
             </button>
+
+            {/* Scan & Save Image Quality Selector */}
+            <div className="border-b-2 border-dotted border-[var(--line)] py-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2 text-[15px] font-extrabold text-[var(--ink)]">
+                <span>{pick('掃描與儲存畫質', 'スキャン・保存画質', 'Scan & Save Quality')}</span>
+                <span className="text-xs font-bold text-[var(--pink-deep)]">
+                  {imageQuality === 'ultra'
+                    ? pick('超清 PNG（2× 無損）', '最高 PNG（2× 無劣化）', 'Ultra PNG (2×)')
+                    : imageQuality === 'hd'
+                      ? pick('高清 HD（4K 掃描）', '高画質 HD（4K）', 'HD (4K Scan)')
+                      : pick('標準（慳位）', '標準（軽量）', 'Standard')}
+                </span>
+              </div>
+              <div className="seg">
+                {(
+                  [
+                    ['standard', pick('標準', '標準', 'Standard')],
+                    ['hd', pick('高清 HD', '高画質 HD', 'HD')],
+                    ['ultra', pick('超清 PNG', '最高 PNG', 'Ultra PNG')],
+                  ] as Array<[ImageQualityMode, string]>
+                ).map(([qMode, label]) => (
+                  <button
+                    key={qMode}
+                    type="button"
+                    onClick={() => setImageQuality(qMode)}
+                    className={imageQuality === qMode ? 'on' : ''}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* Auto Capture Persisted Switch */}
             <div className="menu-row border-b-0">

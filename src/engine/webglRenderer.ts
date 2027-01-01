@@ -1,4 +1,5 @@
 import { CropMode, INSTAX_FORMATS, InstaxFormatId } from '../constants/instaxFormats';
+import { getImageQualitySpec, useSettingsStore } from '../store/settingsStore';
 import { Quad, computeDestToSrcHomography } from './homography';
 import { NEUTRAL_WB_GAINS, WhiteBalanceGains } from './autoWhiteBalance';
 
@@ -339,7 +340,9 @@ export class WebGLChekiRenderer {
 }
 
 /**
- * Renders a full-resolution Cheki output to a Blob (JPEG/PNG) using a fresh offscreen WebGL2 canvas.
+ * Renders a Cheki output to a Blob (JPEG/PNG) using a fresh offscreen WebGL2 canvas.
+ * When mimeType/quality/scaleFactor are omitted, automatically uses the user's persisted
+ * imageQuality setting ('standard' 1x JPEG / 'hd' 1.5x JPEG 0.96 / 'ultra' 2x lossless PNG).
  */
 export async function renderChekiToBlob(
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
@@ -347,23 +350,28 @@ export async function renderChekiToBlob(
   formatId: InstaxFormatId,
   cropMode: CropMode,
   params: EnhanceParams,
-  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
-  quality = 0.94,
-  scaleFactor = 1
+  mimeType?: 'image/jpeg' | 'image/png',
+  quality?: number,
+  scaleFactor?: number
 ): Promise<Blob> {
+  const spec = getImageQualitySpec(useSettingsStore.getState().imageQuality);
+  const resolvedMime = mimeType ?? spec.mimeType;
+  const resolvedQuality = quality ?? spec.jpegQuality;
+  const resolvedScale = scaleFactor ?? spec.scaleFactor;
+
   const canvas = document.createElement('canvas');
   const renderer = new WebGLChekiRenderer(canvas);
   try {
     renderer.setSourceImage(source);
-    renderer.render(quad, formatId, cropMode, params, scaleFactor);
+    renderer.render(quad, formatId, cropMode, params, resolvedScale);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (blob) => {
           if (blob) resolve(blob);
           else reject(new Error('Failed to encode rendered Cheki'));
         },
-        mimeType,
-        quality
+        resolvedMime,
+        resolvedQuality
       );
     });
   } finally {

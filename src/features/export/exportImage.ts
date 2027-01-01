@@ -29,8 +29,11 @@ export async function saveOrShareImages(
 
   const files = items.map((item, idx) => {
     const suffix = items.length > 1 ? `_${String(idx + 1).padStart(2, '0')}` : '';
-    const name = `cheki_${item.formatId}_${formatTimestamp(item.createdAt)}${suffix}.jpg`;
-    return new File([item.blob], name, { type: 'image/jpeg' });
+    const isPng = item.blob.type === 'image/png';
+    const ext = isPng ? 'png' : 'jpg';
+    const mime = isPng ? 'image/png' : 'image/jpeg';
+    const name = `cheki_${item.formatId}_${formatTimestamp(item.createdAt)}${suffix}.${ext}`;
+    return new File([item.blob], name, { type: mime });
   });
 
   // Prefer native Web Share API when supported (best UX on iOS & Android)
