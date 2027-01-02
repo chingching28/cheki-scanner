@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Camera,
+  Check,
   ChevronLeft,
   Download,
   FolderArchive,
@@ -44,7 +45,7 @@ async function ensureRenderedBlob(
 }
 
 export const QueueView: React.FC = () => {
-  const { t } = useT();
+  const { t, pick } = useT();
   const items = useScanStore((s) => s.items);
   const setScreen = useScanStore((s) => s.setScreen);
   const selectItem = useScanStore((s) => s.selectItem);
@@ -55,7 +56,8 @@ export const QueueView: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [saveTargetIds, setSaveTargetIds] = useState<string[] | null>(null);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [resultBanner, setResultBanner] = useState<string | null>(null);
@@ -63,6 +65,25 @@ export const QueueView: React.FC = () => {
   useEffect(() => {
     void chekiRepository.listAllPending().then((list) => setPendingCount(list.length));
   }, [items.length]);
+
+  // Prune any selectedIds that were removed from queue
+  useEffect(() => {
+    const valid = new Set(items.map((it) => it.id));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => valid.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [items]);
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const allSelected = items.length > 0 && selectedIds.length === items.length;
+  const activeSaveIds =
+    selectedIds.length > 0 ? selectedIds : items.map((it) => it.id);
 
   const handleImportMore = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -82,12 +103,20 @@ export const QueueView: React.FC = () => {
     meta: Omit<ChekiMetaInput, 'formatId' | 'cropMode'>,
     options?: { pairPendingIds: string[] },
   ) => {
+    const targetIdList = saveTargetIds ?? items.map((it) => it.id);
+    const targetIdSet = new Set(targetIdList);
+    const targetItems = items.filter((it) => targetIdSet.has(it.id));
+    if (targetItems.length === 0) {
+      setSaveTargetIds(null);
+      return;
+    }
+
     const pairIds = options?.pairPendingIds ?? [];
     let filled = 0;
     let added = 0;
 
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
+    for (let i = 0; i < targetItems.length; i++) {
+      const item = targetItems[i];
       const blob = await ensureRenderedBlob(item, setItemOutput);
       const targetPendingId = pairIds[i];
 
@@ -111,20 +140,49 @@ export const QueueView: React.FC = () => {
       }
     }
 
-    setShowSaveModal(false);
-    clearQueue();
-    if (filled > 0) {
-      setResultBanner(
-        added > 0
-          ? `已補相 ${filled} 張，新增 ${added} 張 ♡`
-          : `已補相 ${filled} 張 ♡`,
-      );
-      window.setTimeout(() => {
-        setResultBanner(null);
+    const remainingCount = items.length - targetItems.length;
+    setSaveTargetIds(null);
+    setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
+
+    if (remainingCount <= 0) {
+      clearQueue();
+      if (filled > 0) {
+        setResultBanner(
+          added > 0
+            ? pick(
+                `已補相 ${filled} 張，新增 ${added} 張 ♡`,
+                `写真追加 ${filled} 枚、新規 ${added} 枚 ♡`,
+                `Filled ${filled}, added ${added} ♡`,
+              )
+            : pick(`已補相 ${filled} 張 ♡`, `写真追加 ${filled} 枚 ♡`, `Filled ${filled} ♡`),
+        );
+        window.setTimeout(() => {
+          setResultBanner(null);
+          setScreen('gallery');
+        }, 1200);
+      } else {
         setScreen('gallery');
-      }, 1200);
+      }
     } else {
-      setScreen('gallery');
+      // Partial save: remove only the saved items and stay in Queue so user can classify the rest!
+      for (const it of targetItems) {
+        removeItem(it.id);
+      }
+      setScreen('queue');
+      setResultBanner(
+        filled > 0
+          ? pick(
+              `已補相 ${filled} 張${added > 0 ? `、新增 ${added} 張` : ''}（仲餘 ${remainingCount} 張待入冊）♡`,
+              `写真追加 ${filled} 枚${added > 0 ? `・新規 ${added} 枚` : ''}（残り ${remainingCount} 枚）♡`,
+              `Filled ${filled}${added > 0 ? `, added ${added}` : ''} (${remainingCount} left) ♡`,
+            )
+          : pick(
+              `已儲存 ${added} 張到收藏（仲餘 ${remainingCount} 張待入冊）♡`,
+              `${added} 枚を保存しました（残り ${remainingCount} 枚）♡`,
+              `Saved ${added} to Collection (${remainingCount} left) ♡`,
+            ),
+      );
+      window.setTimeout(() => setResultBanner(null), 2600);
     }
   };
 
@@ -226,44 +284,109 @@ export const QueueView: React.FC = () => {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              {items.map((item) => (
-                <div key={item.id} className="relative">
+            <>
+              {/* Select All / Selection Status Strip (when 2+ items) */}
+              {items.length > 1 && (
+                <div className="flex items-center justify-between rounded-2xl bg-[var(--panel2)] px-3 py-2 text-xs">
+                  <span className="font-bold text-[var(--muted)]">
+                    {selectedIds.length > 0
+                      ? pick(
+                          `已揀 ${selectedIds.length} / ${items.length} 張`,
+                          `${selectedIds.length} / ${items.length} 枚選択中`,
+                          `${selectedIds.length} / ${items.length} selected`,
+                        )
+                      : pick(
+                          '可勾選幾張分批入冊，或直接全部儲存',
+                          '個別に選ぶか、まとめて保存できます',
+                          'Select cards to save separately, or save all',
+                        )}
+                  </span>
                   <button
                     type="button"
-                    onClick={() => removeItem(item.id)}
-                    aria-label={t.btnDeleteCheki}
-                    className="absolute right-1.5 top-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--pink)] bg-white text-[var(--pink-deep)] shadow"
+                    onClick={() =>
+                      setSelectedIds(allSelected ? [] : items.map((it) => it.id))
+                    }
+                    className="shrink-0 font-black text-[var(--pink-deep)] underline"
                   >
-                    <X className="h-4 w-4" />
+                    {allSelected
+                      ? pick('取消全選', '選択解除', 'Clear')
+                      : pick('全選', 'すべて選択', 'Select All')}
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => selectItem(item.id, 'corners')}
-                    className="thumb block w-full overflow-hidden text-left active:scale-[0.98] transition"
-                  >
-                    <div className="relative aspect-[54/86] w-full bg-[var(--panel2)]">
-                      <img
-                        src={item.outputUrl ?? item.sourceUrl}
-                        alt="scanned cheki"
-                        className="h-full w-full object-contain"
-                      />
-                      {!item.outputUrl && (
-                        <span className="pill butter absolute left-2 top-2 text-[10px]">
-                          {t.badgePendingDeskew}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-
-                  <p className="mt-1.5 px-1 text-[11.5px] font-bold text-[var(--muted)]">
-                    {INSTAX_FORMATS[item.formatId].shortLabel} ·{' '}
-                    {item.cropMode === 'full' ? t.cropFullShort : t.cropPhotoShort}
-                  </p>
                 </div>
-              ))}
-            </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                {items.map((item) => {
+                  const isChecked = selectedIds.includes(item.id);
+                  return (
+                    <div key={item.id} className="relative">
+                      {/* Multi-select checkbox (top-left) */}
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectId(item.id)}
+                          aria-pressed={isChecked}
+                          aria-label={pick('選取此張', 'この写真を選択', 'Select card')}
+                          className={`absolute left-1.5 top-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 shadow transition active:scale-90 ${
+                            isChecked
+                              ? 'border-white bg-[var(--pink-deep)] text-white'
+                              : 'border-white bg-black/35 text-white/80'
+                          }`}
+                        >
+                          {isChecked && <Check className="h-4 w-4" />}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        aria-label={t.btnDeleteCheki}
+                        className="absolute right-1.5 top-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--pink)] bg-white text-[var(--pink-deep)] shadow"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => selectItem(item.id, 'corners')}
+                        className={`thumb block w-full overflow-hidden text-left active:scale-[0.98] transition ${
+                          isChecked ? 'ring-2 ring-[var(--pink-deep)]' : ''
+                        }`}
+                      >
+                        <div className="relative aspect-[54/86] w-full bg-[var(--panel2)]">
+                          <img
+                            src={item.outputUrl ?? item.sourceUrl}
+                            alt="scanned cheki"
+                            className="h-full w-full object-contain"
+                          />
+                          {!item.outputUrl && (
+                            <span className="pill butter absolute bottom-2 left-2 text-[10px]">
+                              {t.badgePendingDeskew}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      <div className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
+                        <p className="truncate text-[11px] font-bold text-[var(--muted)]">
+                          {INSTAX_FORMATS[item.formatId].shortLabel} ·{' '}
+                          {item.cropMode === 'full' ? t.cropFullShort : t.cropPhotoShort}
+                        </p>
+                        {items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setSaveTargetIds([item.id])}
+                            className="shrink-0 rounded-full bg-[var(--pink-soft)] px-2 py-0.5 text-[10.5px] font-black text-[var(--pink-deep)] active:scale-95"
+                          >
+                            {pick('存此張', 'これだけ保存', 'Save 1')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -275,12 +398,18 @@ export const QueueView: React.FC = () => {
             <button
               type="button"
               disabled={exporting}
-              onClick={() => setShowSaveModal(true)}
+              onClick={() => setSaveTargetIds(activeSaveIds)}
               className="btn"
             >
               <BookmarkPlus className="h-4 w-4" />
               <span>
-                {t.btnSaveToAlbum} ({items.length}) ♡
+                {selectedIds.length > 0 && selectedIds.length < items.length
+                  ? pick(
+                      `儲存已揀 (${selectedIds.length}) 到收藏 ♡`,
+                      `選択した ${selectedIds.length} 枚を保存 ♡`,
+                      `Save Selected (${selectedIds.length}) ♡`,
+                    )
+                  : `${t.btnSaveToAlbum} (${items.length}) ♡`}
               </span>
             </button>
 
@@ -330,10 +459,10 @@ export const QueueView: React.FC = () => {
         className="hidden"
       />
 
-      {showSaveModal && (
+      {saveTargetIds && saveTargetIds.length > 0 && (
         <SaveToAlbumModal
-          count={items.length}
-          onClose={() => setShowSaveModal(false)}
+          count={saveTargetIds.length}
+          onClose={() => setSaveTargetIds(null)}
           onConfirm={handleSaveBatchToAlbum}
         />
       )}
