@@ -27,7 +27,15 @@ import { InstallAppSheet } from '../../components/InstallAppSheet';
 import { Mascot } from '../../components/Mascot';
 import { groupOshisByTeam } from '../../components/OshiQuickPicker';
 import { TabBar } from '../../components/TabBar';
-import { OshiProfile, chekiDb } from '../../db/chekiDb';
+import {
+  ChekiImageRow,
+  ChekiRecord,
+  ChekiThumbRow,
+  ExpenseRecord,
+  OshiProfile,
+  TicketRecord,
+  chekiDb,
+} from '../../db/chekiDb';
 import { RestoreMode, StorageInfo, chekiRepository } from '../../db/chekiRepository';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { LOCALE_LABELS, LOCALE_ORDER } from '../../i18n/translations';
@@ -83,7 +91,21 @@ export const MeView: React.FC = () => {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [showChekirokuBridge, setShowChekirokuBridge] = useState(false);
-  const [undoDeletedOshi, setUndoDeletedOshi] = useState<OshiProfile | null>(null);
+  const [pendingDeleteOshi, setPendingDeleteOshi] = useState<{
+    oshi: OshiProfile;
+    chekiCount: number;
+    expenseCount: number;
+    ticketCount: number;
+  } | null>(null);
+  const [undoDeletedOshi, setUndoDeletedOshi] = useState<{
+    oshi: OshiProfile;
+    deletedData: boolean;
+    chekis: ChekiRecord[];
+    thumbs: ChekiThumbRow[];
+    images: ChekiImageRow[];
+    expenses: ExpenseRecord[];
+    tickets: TicketRecord[];
+  } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [mascotMenuOpen, setMascotMenuOpen] = useState(false);
@@ -185,26 +207,138 @@ export const MeView: React.FC = () => {
   };
 
   const handleDeleteOshi = async (oshi: OshiProfile) => {
-    if (
-      !window.confirm(
-        `確定刪除推「${oshi.name}」？已建立嘅拍立得收藏、活動、記帳同特典券會全部保留。`,
-      )
-    ) {
-      return;
+    const targetName = oshi.name.trim();
+    const [relChekis, relExpenses, relTickets] = await Promise.all([
+      chekiDb.chekis.filter((c) => targetName !== '' && c.memberName.trim() === targetName).count(),
+      chekiDb.expenses
+        .filter((ex) => ex.oshiId === oshi.id || (targetName !== '' && (ex.oshiName ?? '').trim() === targetName))
+        .count(),
+      chekiDb.tickets
+        .filter((tk) => tk.oshiId === oshi.id || (targetName !== '' && (tk.memberName ?? '').trim() === targetName))
+        .count(),
+    ]);
+    setPendingDeleteOshi({
+      oshi,
+      chekiCount: relChekis,
+      expenseCount: relExpenses,
+      ticketCount: relTickets,
+    });
+  };
+
+  const handleConfirmDeleteOshi = async (deleteRelatedData: boolean) => {
+    if (!pendingDeleteOshi) return;
+    const { oshi } = pendingDeleteOshi;
+    const targetName = oshi.name.trim();
+    setBackupBusy(true);
+    try {
+      let delChekis: ChekiRecord[] = [];
+      let delThumbs: ChekiThumbRow[] = [];
+      let delImages: ChekiImageRow[] = [];
+      let delExpenses: ExpenseRecord[] = [];
+      let delTickets: TicketRecord[] = [];
+
+      if (deleteRelatedData) {
+        [delChekis, delExpenses, delTickets] = await Promise.all([
+          chekiDb.chekis
+            .filter((c) => targetName !== '' && c.memberName.trim() === targetName)
+            .toArray(),
+          chekiDb.expenses
+            .filter(
+              (ex) =>
+                ex.oshiId === oshi.id ||
+                (targetName !== '' && (ex.oshiName ?? '').trim() === targetName),
+            )
+            .toArray(),
+          chekiDb.tickets
+            .filter(
+              (tk) =>
+                tk.oshiId === oshi.id ||
+                (targetName !== '' && (tk.memberName ?? '').trim() === targetName),
+            )
+            .toArray(),
+        ]);
+        const chekiIds = delChekis.map((c) => c.id);
+        if (chekiIds.length > 0) {
+          const [thumbsRaw, imagesRaw] = await Promise.all([
+            chekiDb.thumbs.bulkGet(chekiIds),
+            chekiDb.images.bulkGet(chekiIds),
+          ]);
+          delThumbs = thumbsRaw.filter((x): x is ChekiThumbRow => Boolean(x));
+          delImages = imagesRaw.filter((x): x is ChekiImageRow => Boolean(x));
+        }
+
+        await chekiDb.transaction(
+          'rw',
+          [
+            chekiDb.oshis,
+            chekiDb.chekis,
+            chekiDb.thumbs,
+            chekiDb.images,
+            chekiDb.expenses,
+            chekiDb.tickets,
+          ],
+          async () => {
+            await chekiDb.oshis.delete(oshi.id);
+            if (chekiIds.length > 0) {
+              await chekiDb.chekis.bulkDelete(chekiIds);
+              await chekiDb.thumbs.bulkDelete(chekiIds);
+              await chekiDb.images.bulkDelete(chekiIds);
+            }
+            if (delExpenses.length > 0) {
+              await chekiDb.expenses.bulkDelete(delExpenses.map((e) => e.id));
+            }
+            if (delTickets.length > 0) {
+              await chekiDb.tickets.bulkDelete(delTickets.map((tk) => tk.id));
+            }
+          },
+        );
+      } else {
+        await chekiDb.oshis.delete(oshi.id);
+      }
+
+      setPendingDeleteOshi(null);
+      setUndoDeletedOshi({
+        oshi,
+        deletedData: deleteRelatedData,
+        chekis: delChekis,
+        thumbs: delThumbs,
+        images: delImages,
+        expenses: delExpenses,
+        tickets: delTickets,
+      });
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = window.setTimeout(() => {
+        setUndoDeletedOshi(null);
+      }, 6000);
+      await loadInfo();
+    } finally {
+      setBackupBusy(false);
     }
-    await chekiDb.oshis.delete(oshi.id);
-    setUndoDeletedOshi(oshi);
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoDeletedOshi(null);
-    }, 6000);
-    await loadInfo();
   };
 
   const handleUndoDeleteOshi = async () => {
     if (!undoDeletedOshi) return;
     if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-    await chekiDb.oshis.put(undoDeletedOshi);
+    const snap = undoDeletedOshi;
+    await chekiDb.transaction(
+      'rw',
+      [
+        chekiDb.oshis,
+        chekiDb.chekis,
+        chekiDb.thumbs,
+        chekiDb.images,
+        chekiDb.expenses,
+        chekiDb.tickets,
+      ],
+      async () => {
+        await chekiDb.oshis.put(snap.oshi);
+        if (snap.chekis.length > 0) await chekiDb.chekis.bulkPut(snap.chekis);
+        if (snap.thumbs.length > 0) await chekiDb.thumbs.bulkPut(snap.thumbs);
+        if (snap.images.length > 0) await chekiDb.images.bulkPut(snap.images);
+        if (snap.expenses.length > 0) await chekiDb.expenses.bulkPut(snap.expenses);
+        if (snap.tickets.length > 0) await chekiDb.tickets.bulkPut(snap.tickets);
+      },
+    );
     setUndoDeletedOshi(null);
     await loadInfo();
   };
@@ -1115,9 +1249,110 @@ export const MeView: React.FC = () => {
         </div>
       )}
 
+      {/* Delete Oshi Mode Sheet: Keep Related Data vs Delete Related Data */}
+      {pendingDeleteOshi && (
+        <div className="sheet-backdrop">
+          <div className="sheet safe-bottom">
+            <div className="flex items-center justify-between border-b-2 border-dashed border-[var(--line)] px-5 py-3.5">
+              <h2 className="round text-[17px] font-black text-[var(--ink)]">
+                {pick(
+                  `刪除推「${pendingDeleteOshi.oshi.name}」`,
+                  `推し「${pendingDeleteOshi.oshi.name}」を削除`,
+                  `Delete "${pendingDeleteOshi.oshi.name}"`,
+                )}
+              </h2>
+              <button
+                type="button"
+                aria-label={pick('關閉', '閉じる', 'Close')}
+                onClick={() => setPendingDeleteOshi(null)}
+                className="iconbtn"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5">
+              <p className="text-xs font-semibold leading-relaxed text-[var(--muted)]">
+                {pendingDeleteOshi.chekiCount +
+                  pendingDeleteOshi.expenseCount +
+                  pendingDeleteOshi.ticketCount >
+                0
+                  ? pick(
+                      `搵到此推關聯嘅資料：拍立得 ${pendingDeleteOshi.chekiCount} 張、記帳 ${pendingDeleteOshi.expenseCount} 筆、特典券 ${pendingDeleteOshi.ticketCount} 張。請選擇刪除方式：`,
+                      `関連データ：チェキ ${pendingDeleteOshi.chekiCount} 枚・出費 ${pendingDeleteOshi.expenseCount} 件・特典券 ${pendingDeleteOshi.ticketCount} 件。削除方法を選択してください：`,
+                      `Related data found: ${pendingDeleteOshi.chekiCount} Chekis, ${pendingDeleteOshi.expenseCount} expenses, ${pendingDeleteOshi.ticketCount} tickets. Choose how to delete:`,
+                    )
+                  : pick(
+                      '此推暫時未有關聯嘅拍立得、記帳或特典券。確定刪除？',
+                      '関連するチェキ・出費・特典券はありません。削除しますか？',
+                      'No linked Chekis, expenses, or tickets found. Confirm delete?',
+                    )}
+              </p>
+
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => void handleConfirmDeleteOshi(false)}
+                className="btn sm"
+              >
+                {backupBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {pick(
+                    '只刪除人物（保留所有資料）',
+                    '推しのみ削除（データは残す）',
+                    'Delete Profile Only (Keep Data)',
+                  )}
+                </span>
+              </button>
+
+              {pendingDeleteOshi.chekiCount +
+                pendingDeleteOshi.expenseCount +
+                pendingDeleteOshi.ticketCount >
+                0 && (
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={() => void handleConfirmDeleteOshi(true)}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border-2 border-[#b92d52] bg-[#e2446d] px-4 text-sm font-black text-white shadow-[0_3px_0_#b92d52] active:translate-y-0.5 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>
+                    {pick(
+                      '連同相關資料一併刪除',
+                      '関連データもまとめて削除',
+                      'Delete Profile & All Related Data',
+                    )}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={backupBusy}
+                onClick={() => setPendingDeleteOshi(null)}
+                className="btn ghost sm"
+              >
+                {t.btnCancel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {undoDeletedOshi && (
         <div className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border-2 border-white bg-[var(--ink)] px-4 py-2.5 text-xs font-black text-white shadow-xl">
-          <span>已刪除推「{undoDeletedOshi.name}」</span>
+          <span>
+            {undoDeletedOshi.deletedData
+              ? pick(
+                  `已刪除「${undoDeletedOshi.oshi.name}」及相關資料`,
+                  `「${undoDeletedOshi.oshi.name}」と関連データを削除しました`,
+                  `Deleted "${undoDeletedOshi.oshi.name}" & data`,
+                )
+              : pick(
+                  `已刪除推「${undoDeletedOshi.oshi.name}」`,
+                  `「${undoDeletedOshi.oshi.name}」を削除しました`,
+                  `Deleted "${undoDeletedOshi.oshi.name}"`,
+                )}
+          </span>
           <button
             type="button"
             onClick={() => void handleUndoDeleteOshi()}
