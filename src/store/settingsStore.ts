@@ -88,6 +88,10 @@ interface PersistedSettings {
   calendarMonth: number;
   /** Scan & save image quality ('standard' | 'hd' | 'ultra') */
   imageQuality: ImageQualityMode;
+  /** Remembered camera zoom level (e.g. 1, 1.5, 2, 3) */
+  cameraZoom: number;
+  /** Remembered camera flashlight/torch state */
+  cameraTorch: boolean;
 }
 
 function load(): PersistedSettings {
@@ -107,6 +111,8 @@ function load(): PersistedSettings {
     calendarYear: now.getFullYear(),
     calendarMonth: now.getMonth(),
     imageQuality: 'hd',
+    cameraZoom: 1,
+    cameraTorch: false,
   };
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -165,6 +171,8 @@ interface SettingsState extends PersistedSettings {
   dismissBackupReminder: () => void;
   setCalendarMonth: (year: number, month: number) => void;
   setImageQuality: (q: ImageQualityMode) => void;
+  setCameraZoom: (z: number) => void;
+  setCameraTorch: (on: boolean) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
@@ -184,6 +192,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       calendarYear,
       calendarMonth,
       imageQuality,
+      cameraZoom,
+      cameraTorch,
     } = get();
     save({
       autoCapture,
@@ -200,6 +210,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       calendarYear,
       calendarMonth,
       imageQuality,
+      cameraZoom,
+      cameraTorch,
     });
   };
   return {
@@ -252,6 +264,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setImageQuality: (imageQuality) => {
       set({ imageQuality });
+      persist();
+    },
+    setCameraZoom: (cameraZoom) => {
+      set({ cameraZoom: Math.max(1, cameraZoom) });
+      persist();
+    },
+    setCameraTorch: (cameraTorch) => {
+      set({ cameraTorch });
       persist();
     },
   };

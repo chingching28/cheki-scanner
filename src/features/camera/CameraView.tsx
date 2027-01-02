@@ -47,20 +47,24 @@ export const CameraView: React.FC = () => {
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [videoAspect, setVideoAspect] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [viewfinderSize, setViewfinderSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
-  const [zoom, setZoom] = useState<number>(1);
-  const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2, 3]);
-  const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
-  const [digitalZoom, setDigitalZoom] = useState<number>(1);
-  const [torchOn, setTorchOn] = useState(false);
-  const [torchSupported, setTorchSupported] = useState(true);
-
-  const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
-  const { t } = useT();
-
   const autoCapture = useSettingsStore((s) => s.autoCapture);
   const setAutoCapture = useSettingsStore((s) => s.setAutoCapture);
   const imageQuality = useSettingsStore((s) => s.imageQuality);
   const setImageQuality = useSettingsStore((s) => s.setImageQuality);
+  const savedCameraZoom = useSettingsStore((s) => s.cameraZoom);
+  const setSavedCameraZoom = useSettingsStore((s) => s.setCameraZoom);
+  const savedCameraTorch = useSettingsStore((s) => s.cameraTorch);
+  const setSavedCameraTorch = useSettingsStore((s) => s.setCameraTorch);
+
+  const [zoom, setZoom] = useState<number>(() => savedCameraZoom || 1);
+  const [zoomPresets, setZoomPresets] = useState<number[]>([1, 1.5, 2, 3]);
+  const [hwZoomRange, setHwZoomRange] = useState<{ min: number; max: number } | null>(null);
+  const [digitalZoom, setDigitalZoom] = useState<number>(1);
+  const [torchOn, setTorchOn] = useState<boolean>(() => savedCameraTorch);
+  const [torchSupported, setTorchSupported] = useState(true);
+
+  const { update: updateStabilizer, reset: resetStabilizer } = useFrameStabilizer();
+  const { t } = useT();
 
   const cycleQuality = () => {
     const order: ImageQualityMode[] = ['standard', 'hd', 'ultra'];
@@ -77,9 +81,11 @@ export const CameraView: React.FC = () => {
         advanced: [{ torch: next } as MediaTrackConstraintSet],
       });
       setTorchOn(next);
+      setSavedCameraTorch(next);
     } catch {
       setTorchSupported(false);
       setTorchOn(false);
+      setSavedCameraTorch(false);
     }
   };
 
@@ -149,6 +155,7 @@ export const CameraView: React.FC = () => {
   const handleSelectZoom = useCallback(
     async (targetZoom: number) => {
       setZoom(targetZoom);
+      setSavedCameraZoom(targetZoom);
       resetStabilizer();
       const track = streamRef.current?.getVideoTracks()[0];
       if (track && hwZoomRange) {
@@ -165,7 +172,7 @@ export const CameraView: React.FC = () => {
       }
       setDigitalZoom(targetZoom);
     },
-    [hwZoomRange, resetStabilizer]
+    [hwZoomRange, resetStabilizer, setSavedCameraZoom]
   );
 
   // Initialize rear camera
@@ -197,20 +204,53 @@ export const CameraView: React.FC = () => {
         const caps = track?.getCapabilities?.() as
           | (MediaTrackCapabilities & { zoom?: { min: number; max: number }; torch?: boolean })
           | undefined;
-        setTorchOn(false);
-        setTorchSupported(caps?.torch !== false);
+        const supportsTorch = caps?.torch !== false;
+        setTorchSupported(supportsTorch);
+
+        // Restore previous zoom setting (hardware if supported, else digital)
+        const targetZoom = useSettingsStore.getState().cameraZoom || 1;
         if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
           setHwZoomRange({ min: caps.zoom.min, max: caps.zoom.max });
           const presets = [1, 1.5, 2];
           if (caps.zoom.max >= 3) presets.push(3);
           setZoomPresets(presets.filter((p) => p <= caps.zoom!.max || p === 1));
+          const clampedHw = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
+          setZoom(clampedHw);
+          setDigitalZoom(1);
+          if (clampedHw > caps.zoom.min) {
+            try {
+              await track.applyConstraints({
+                advanced: [{ zoom: clampedHw } as MediaTrackConstraintSet],
+              });
+            } catch {
+              setDigitalZoom(clampedHw);
+            }
+          }
         } else {
           setHwZoomRange(null);
           setZoomPresets([1, 1.5, 2, 3]);
+          setZoom(targetZoom);
+          setDigitalZoom(targetZoom);
         }
+
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
+        }
+
+        // Restore previous flashlight/torch state if it was ON
+        const wantTorch = useSettingsStore.getState().cameraTorch;
+        if (wantTorch && supportsTorch && track) {
+          try {
+            await track.applyConstraints({
+              advanced: [{ torch: true } as MediaTrackConstraintSet],
+            });
+            setTorchOn(true);
+          } catch {
+            setTorchOn(false);
+          }
+        } else {
+          setTorchOn(false);
         }
         setCamPhase('searching');
       } catch {
